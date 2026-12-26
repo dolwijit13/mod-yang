@@ -46,6 +46,11 @@ Rails.application.routes.draw do
 
       patch "settings", to: "settings#update"
 
+      get "stats/monthly", to: "stats#monthly"
+      get "stats/trends", to: "stats#trends"
+      get "stats/insights", to: "stats#insights"
+      get "stats/items/:id", to: "stats#item"
+
       namespace :internal do
         post "notifications/dispatch", to: "notifications#dispatch_daily"
       end

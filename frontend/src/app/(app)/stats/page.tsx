@@ -1,21 +1,89 @@
-export default function StatsPage() {
-  return (
-    <section className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight text-[var(--ink)]">
-          สถิติรายเดือน (Stats)
-        </h1>
-        <p className="mt-1 text-sm text-[var(--muted)]">
-          สรุปยอดซื้อจริง, กราฟแยกหมวด และ Actionable Insights
-        </p>
-      </div>
+import { cookies } from "next/headers";
+import { StatsWorkspace } from "@/components/stats/StatsWorkspace";
+import { backendFetch } from "@/lib/backend";
+import { sessionCookieName } from "@/lib/cookies";
+import { isValidItemIdParam, isValidMonthParam } from "@/lib/stats-format";
+import type {
+  InsightsResponse,
+  ItemStatsResponse,
+  MonthlySummaryResponse,
+  SpendingTrendsResponse,
+} from "@/lib/stats-types";
 
-      <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
-        <p className="text-sm font-semibold text-[var(--ink)]">ถัดไป: Phase 1C</p>
-        <p className="mt-1 text-sm leading-relaxed text-[var(--muted)]">
-          รองรับ MoM %, Burn Rate คาดการณ์วันหมด, เปรียบเทียบราคาต่อหน่วย และนับรายการ N/A แยกชัดเจน
-        </p>
-      </div>
-    </section>
+interface StatsPageProps {
+  searchParams?: Promise<{ item_id?: string; month?: string }>;
+}
+
+export default async function StatsPage({ searchParams }: StatsPageProps) {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(sessionCookieName())?.value;
+  const resolvedParams = searchParams ? await searchParams : {};
+  const validMonth = isValidMonthParam(resolvedParams.month)
+    ? resolvedParams.month
+    : undefined;
+  const validItemId = isValidItemIdParam(resolvedParams.item_id)
+    ? resolvedParams.item_id
+    : undefined;
+
+  let monthly: MonthlySummaryResponse = {
+    month: validMonth ?? new Date().toISOString().slice(0, 7),
+    timezone: "Asia/Bangkok",
+    total_spend: 0,
+    known_tx_count: 0,
+    free_tx_count: 0,
+    excluded_na_count: 0,
+    previous_month_spend: 0,
+    mom_delta: 0,
+    mom_percent: null,
+    out_tx_count: 0,
+    by_category: [],
+    top_items: [],
+  };
+  let trends: SpendingTrendsResponse = { timezone: "Asia/Bangkok", months: [] };
+  let insights: InsightsResponse = {
+    window_days: 90,
+    runout_predictions: [],
+    price_changes: [],
+    top_spending_90d: [],
+  };
+  let initialItemStats: ItemStatsResponse | null = null;
+
+  if (token) {
+    try {
+      const monthQuery = validMonth
+        ? `?month=${encodeURIComponent(validMonth)}`
+        : "";
+      const requests: Promise<Response>[] = [
+        backendFetch(`/api/v1/stats/monthly${monthQuery}`, { token }),
+        backendFetch("/api/v1/stats/trends", { token }),
+        backendFetch("/api/v1/stats/insights", { token }),
+      ];
+      if (validItemId) {
+        requests.push(
+          backendFetch(
+            `/api/v1/stats/items/${encodeURIComponent(validItemId)}${monthQuery}`,
+            { token }
+          )
+        );
+      }
+      const [mRes, tRes, iRes, itemRes] = await Promise.all(requests);
+      if (mRes.ok) monthly = (await mRes.json()) as MonthlySummaryResponse;
+      if (tRes.ok) trends = (await tRes.json()) as SpendingTrendsResponse;
+      if (iRes.ok) insights = (await iRes.json()) as InsightsResponse;
+      if (itemRes?.ok) {
+        initialItemStats = (await itemRes.json()) as ItemStatsResponse;
+      }
+    } catch {
+      // Fallback to empty defaults on transient backend error
+    }
+  }
+
+  return (
+    <StatsWorkspace
+      initialMonthly={monthly}
+      initialTrends={trends}
+      initialInsights={insights}
+      initialItemStats={initialItemStats}
+    />
   );
 }
