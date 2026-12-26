@@ -64,7 +64,20 @@ export async function exchangeCodeForIdToken(params: {
     });
 
     if (!response.ok) {
-      throw new Error(`Google token exchange failed (${response.status})`);
+      let oauthError: string | null = null;
+      try {
+        const errBody = (await response.json()) as { error?: unknown };
+        if (typeof errBody.error === "string" && /^[a-z0-9_.-]{1,64}$/i.test(errBody.error)) {
+          oauthError = errBody.error;
+        }
+      } catch {
+        // Ignore non-JSON error responses; never log raw body
+      }
+      throw new Error(
+        oauthError
+          ? `Google token exchange failed (${response.status}: ${oauthError})`
+          : `Google token exchange failed (${response.status})`
+      );
     }
 
     const data = (await response.json()) as { id_token?: unknown };
