@@ -1,5 +1,7 @@
+import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { StatsWorkspace } from "@/components/stats/StatsWorkspace";
+import { StatsSkeleton } from "@/components/ui/PageSkeletons";
 import { backendFetch } from "@/lib/backend";
 import { sessionCookieName } from "@/lib/cookies";
 import { isValidItemIdParam, isValidMonthParam } from "@/lib/stats-format";
@@ -14,7 +16,7 @@ interface StatsPageProps {
   searchParams?: Promise<{ item_id?: string; month?: string }>;
 }
 
-export default async function StatsPage({ searchParams }: StatsPageProps) {
+async function StatsContent({ searchParams }: StatsPageProps) {
   const cookieStore = await cookies();
   const token = cookieStore.get(sessionCookieName())?.value;
   const resolvedParams = searchParams ? await searchParams : {};
@@ -91,5 +93,13 @@ export default async function StatsPage({ searchParams }: StatsPageProps) {
       initialInsights={insights}
       initialItemStats={initialItemStats}
     />
+  );
+}
+
+export default function StatsPage({ searchParams }: StatsPageProps) {
+  return (
+    <Suspense fallback={<StatsSkeleton />}>
+      <StatsContent searchParams={searchParams} />
+    </Suspense>
   );
 }

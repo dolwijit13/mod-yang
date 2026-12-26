@@ -1,10 +1,12 @@
+import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { ChecklistWorkspace } from "@/components/checklist/ChecklistWorkspace";
+import { ChecklistSkeleton } from "@/components/ui/PageSkeletons";
 import { backendFetch } from "@/lib/backend";
 import { sessionCookieName } from "@/lib/cookies";
 import type { ChecklistResponse, CustomRemindersResponse } from "@/lib/types";
 
-export default async function ChecklistPage() {
+async function ChecklistContent() {
   const cookieStore = await cookies();
   const token = cookieStore.get(sessionCookieName())?.value;
 
@@ -40,5 +42,13 @@ export default async function ChecklistPage() {
       initialData={initialData}
       initialReminders={initialReminders}
     />
+  );
+}
+
+export default function ChecklistPage() {
+  return (
+    <Suspense fallback={<ChecklistSkeleton />}>
+      <ChecklistContent />
+    </Suspense>
   );
 }
