@@ -133,6 +133,44 @@ describe("BFF Auth Route Handlers", () => {
     expect(res.headers.getSetCookie().join("\n")).not.toContain("__Host-mod_yang_session=opaque");
   });
 
+  it("logs safe token_exchange error code without secrets when Google rejects token exchange", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const oauthCookie = encodeOAuthStateCookie({
+      state: "ok-state",
+      nonce: "ok-nonce",
+      codeVerifier: "ok-verifier",
+      exp: Date.now() + 60_000,
+    });
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          error: "invalid_client",
+          error_description: "Secret details must not be logged",
+        }),
+        { status: 400, headers: { "Content-Type": "application/json" } }
+      )
+    );
+
+    const req = new NextRequest(
+      "https://mod-yang.example.com/api/auth/google/callback?code=auth-code&state=ok-state",
+      { headers: { cookie: `__Host-mod_yang_oauth=${oauthCookie}` } }
+    );
+
+    const res = await googleCallbackGET(req);
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("https://mod-yang.example.com/login?error=auth_failed");
+
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    const logged = String(errorSpy.mock.calls[0]?.[0] ?? "");
+    expect(logged).toContain("[auth/callback] stage=token_exchange");
+    expect(logged).toContain("invalid_client");
+    expect(logged).not.toContain("test-client-secret");
+    expect(logged).not.toContain("auth-code");
+    expect(logged).not.toContain("Secret details must not be logged");
+    errorSpy.mockRestore();
+  });
+
   it("SEC_01: GET /api/auth/me returns 401 with no-store when unauthenticated", async () => {
     const req = new NextRequest("https://mod-yang.example.com/api/auth/me");
     const res = await meGET(req);

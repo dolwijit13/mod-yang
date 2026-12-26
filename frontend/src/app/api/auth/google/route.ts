@@ -27,7 +27,8 @@ export async function GET() {
     });
     applyNoStoreHeaders(response.headers);
     return response;
-  } catch {
+  } catch (err) {
+    console.error(`[auth/start] error=${err instanceof Error ? err.message : "unknown_error"}`);
     const fallback = NextResponse.redirect(`${getAppOrigin()}/login?error=auth_failed`, {
       status: 302,
     });

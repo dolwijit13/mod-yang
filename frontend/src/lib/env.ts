@@ -11,6 +11,9 @@ function requireEnv(name: string): string {
 }
 
 export function getBackendApiUrl(): string {
+  if (process.env.NODE_ENV === "production") {
+    return requireEnv("BACKEND_API_URL").replace(/\/+$/, "");
+  }
   return (process.env.BACKEND_API_URL?.trim() || "http://127.0.0.1:3001").replace(/\/+$/, "");
 }
 
