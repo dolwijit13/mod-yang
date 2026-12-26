@@ -21,7 +21,13 @@ export function BottomNav({ initialPendingCount = 0 }: BottomNavProps) {
   const [pendingCount, setPendingCount] = useState(initialPendingCount);
 
   useEffect(() => {
-    function handleChecklistChanged() {
+    function handleChecklistChanged(event: Event) {
+      const detail = (event as CustomEvent<{ pendingCount?: number }>).detail;
+      if (typeof detail?.pendingCount === "number") {
+        setPendingCount(detail.pendingCount);
+        return;
+      }
+
       apiFetch("/api/v1/checklist")
         .then(async (res) => {
           if (!res.ok) return;

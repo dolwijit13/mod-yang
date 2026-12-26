@@ -36,7 +36,8 @@ module Api
 
         render json: {
           item: result[:item].as_json_payload,
-          transaction: result[:transaction].as_json_payload(undoable: false)
+          transaction: result[:transaction].as_json_payload(undoable: false),
+          pending_checklist_count: pending_checklist_count
         }, status: :ok
       end
     end

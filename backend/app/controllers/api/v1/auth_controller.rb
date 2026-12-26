@@ -32,7 +32,12 @@ module Api
       end
 
       def me
-        render json: { user: current_user.as_profile_json }, status: :ok
+        today = Time.current.in_time_zone(current_user.timezone).to_date
+        Alerts::SyncDueCustomRemindersService.call(user: current_user, local_today: today)
+        render json: {
+          user: current_user.as_profile_json,
+          pending_checklist_count: pending_checklist_count
+        }, status: :ok
       end
     end
   end
