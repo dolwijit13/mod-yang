@@ -4,6 +4,9 @@ class User < ApplicationRecord
   DAILY_NOTIFY_TIME_FORMAT = /\A([01]\d|2[0-3]):[0-5]\d\z/
 
   has_many :sessions, dependent: :destroy
+  has_many :categories, dependent: :destroy
+  has_many :items, dependent: :destroy
+  has_many :stock_transactions, dependent: :destroy
 
   normalizes :email, with: ->(email) { email.to_s.strip.downcase }
 

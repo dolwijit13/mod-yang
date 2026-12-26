@@ -1,8 +1,28 @@
+import { cookies } from "next/headers";
 import { LogoutButton } from "@/components/LogoutButton";
+import { CategoryManager } from "@/components/settings/CategoryManager";
+import { backendFetch } from "@/lib/backend";
+import { sessionCookieName } from "@/lib/cookies";
 import { requireServerUser } from "@/lib/server-auth";
+import type { Category } from "@/lib/types";
 
 export default async function SettingsPage() {
   const user = await requireServerUser();
+  const cookieStore = await cookies();
+  const token = cookieStore.get(sessionCookieName())?.value;
+
+  let categories: Category[] = [];
+  if (token) {
+    try {
+      const res = await backendFetch("/api/v1/categories", { token });
+      if (res.ok) {
+        const body = (await res.json()) as { categories: Category[] };
+        categories = body.categories;
+      }
+    } catch {
+      // Leave empty list if fetch fails transiently
+    }
+  }
 
   return (
     <section className="space-y-5">
@@ -11,7 +31,7 @@ export default async function SettingsPage() {
           ตั้งค่า (Settings)
         </h1>
         <p className="mt-1 text-sm text-[var(--muted)]">
-          บัญชีผู้ใช้งานและการตั้งค่าการแจ้งเตือน
+          บัญชีผู้ใช้งาน หมวดหมู่ของใช้ และการตั้งค่าการแจ้งเตือน
         </p>
       </div>
 
@@ -37,6 +57,8 @@ export default async function SettingsPage() {
           </span>
         </div>
       </div>
+
+      <CategoryManager initialCategories={categories} />
 
       <LogoutButton />
     </section>
