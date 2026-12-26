@@ -22,7 +22,7 @@ class AlertTask < ApplicationRecord
     status == "pending" && snoozed_until.present? && snoozed_until > reference_date
   end
 
-  def as_json_payload(item: nil, reference_date: nil)
+  def as_json_payload(item: nil, reminder: nil, reference_date: nil)
     today = reference_date || Date.current
     {
       id: id,
@@ -37,7 +37,8 @@ class AlertTask < ApplicationRecord
       last_notified_on: last_notified_on&.iso8601,
       resolved_at: resolved_at&.iso8601,
       created_at: created_at.iso8601,
-      item: item&.as_json_payload
+      item: item&.as_json_payload,
+      reminder: reminder&.as_json_payload(reference_date: today)
     }
   end
 end

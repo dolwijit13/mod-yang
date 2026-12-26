@@ -6,18 +6,22 @@ module Api
       before_action :set_task, only: %i[complete snooze dismiss]
 
       def index
-        today = Time.current.in_time_zone(current_user.timezone).to_date
+        today = local_today
+        Alerts::SyncDueCustomRemindersService.call(user: current_user, local_today: today)
         all_pending = current_user.alert_tasks.pending.ordered_for_checklist.to_a
 
         low_stock_ids = all_pending.select { |t| t.source_type == "low_stock" }.map(&:source_id)
+        reminder_ids = all_pending.select { |t| t.source_type == "custom_reminder" }.map(&:source_id)
         items_by_id = current_user.items.includes(:category).where(id: low_stock_ids).index_by(&:id)
+        reminders_by_id = current_user.custom_reminders.where(id: reminder_ids).index_by(&:id)
 
         pending_list = []
         snoozed_list = []
 
         all_pending.each do |task|
           item = task.source_type == "low_stock" ? items_by_id[task.source_id] : nil
-          payload = task.as_json_payload(item: item, reference_date: today)
+          reminder = task.source_type == "custom_reminder" ? reminders_by_id[task.source_id] : nil
+          payload = task.as_json_payload(item: item, reminder: reminder, reference_date: today)
           if task.snoozed?(today)
             snoozed_list << payload
           else
@@ -37,7 +41,10 @@ module Api
       end
 
       def complete
+        today = local_today
         result = nil
+        reminder = nil
+
         if params[:stock_in].present? && @task.source_type == "low_stock"
           item = current_user.items.find(@task.source_id)
           result = Stock::RecordStockInService.call(
@@ -47,12 +54,16 @@ module Api
           )
         end
 
-        @task.reload
-        if @task.status == "pending"
-          @task.update!(status: "completed", resolved_at: Time.current)
+        ActiveRecord::Base.transaction do
+          @task.reload
+          if @task.status == "pending"
+            @task.update!(status: "completed", resolved_at: Time.current)
+          end
+          reminder = advance_custom_reminder_if_applicable(today)
         end
 
-        payload = { task: @task.as_json_payload }
+        payload = { task: @task.as_json_payload(reminder: reminder, reference_date: today) }
+        payload[:reminder] = reminder.as_json_payload(reference_date: today) if reminder
         if result
           payload[:item] = result[:item].as_json_payload
           payload[:transaction] = result[:transaction].as_json_payload(undoable: true)
@@ -67,20 +78,45 @@ module Api
           raise Stock::Errors::ValidationError, "จำนวนวันที่เลื่อนต้องอยู่ระหว่าง 1 ถึง 30 วัน"
         end
 
-        today = Time.current.in_time_zone(current_user.timezone).to_date
+        today = local_today
         @task.update!(snoozed_until: today + days.days)
         render json: { task: @task.as_json_payload(reference_date: today) }, status: :ok
       end
 
       def dismiss
-        @task.update!(status: "dismissed", resolved_at: Time.current)
-        render json: { task: @task.as_json_payload }, status: :ok
+        today = local_today
+        reminder = nil
+
+        ActiveRecord::Base.transaction do
+          @task.update!(status: "dismissed", resolved_at: Time.current)
+          reminder = advance_custom_reminder_if_applicable(today)
+        end
+
+        payload = { task: @task.as_json_payload(reminder: reminder, reference_date: today) }
+        payload[:reminder] = reminder.as_json_payload(reference_date: today) if reminder
+        render json: payload, status: :ok
       end
 
       private
 
       def set_task
         @task = current_user.alert_tasks.find(params[:id])
+      end
+
+      def local_today
+        Time.current.in_time_zone(current_user.timezone).to_date
+      end
+
+      def advance_custom_reminder_if_applicable(today)
+        return nil unless @task.source_type == "custom_reminder"
+
+        reminder = current_user.custom_reminders.find_by(id: @task.source_id)
+        return nil unless reminder
+
+        reminder.with_lock do
+          reminder.advance_after!(today) if reminder.due_on?(today)
+        end
+        reminder
       end
 
       def stock_in_params

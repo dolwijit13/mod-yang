@@ -80,6 +80,30 @@ export interface StockMutationResponse {
 }
 
 export type AlertTaskStatus = "pending" | "completed" | "dismissed";
+export type ReminderRecurrence = "once" | "weekly" | "monthly" | "yearly";
+
+export interface CustomReminder {
+  id: number;
+  title: string;
+  note: string | null;
+  recurrence: ReminderRecurrence;
+  next_due_date: string;
+  lead_days: number;
+  trigger_date: string;
+  active: boolean;
+  is_due: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CustomRemindersResponse {
+  reminders: CustomReminder[];
+  meta: {
+    active_count: number;
+    due_count: number;
+    total_count: number;
+  };
+}
 
 export interface AlertTask {
   id: number;
@@ -95,6 +119,7 @@ export interface AlertTask {
   resolved_at: string | null;
   created_at: string;
   item: Item | null;
+  reminder: CustomReminder | null;
 }
 
 export interface ChecklistResponse {

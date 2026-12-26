@@ -106,4 +106,39 @@ RSpec.describe "Alerts & Daily Web Push Dispatch" do
       expect(task.reload.notify_count).to eq(1)
     end
   end
+
+  describe "TC_12: Custom Reminder compatibility with grouped push & daily re-notify" do
+    it "spawns alert_task for due custom_reminder and groups it with low_stock alerts" do
+      create(:push_subscription, user: user)
+      day1 = Time.find_zone("Asia/Bangkok").parse("2026-12-27 09:00:00")
+      local_today = day1.to_date
+
+      reminder = create(:custom_reminder,
+        user: user,
+        title: "จ่ายค่าบัตรเครดิต",
+        recurrence: "monthly",
+        next_due_date: local_today + 2.days,
+        lead_days: 2)
+      create(:alert_task, user: user, source_type: "low_stock", source_id: 301, title: "ซื้อ สบู่")
+
+      sent_payloads = []
+      allow(Notifications::WebPushClient).to receive(:deliver) do |args|
+        sent_payloads << args[:payload]
+      end
+
+      res1 = Notifications::DispatchDailyService.call(now: day1)
+      expect(res1[:sent]).to eq(1)
+      expect(sent_payloads.last[:title]).to eq("รายการต้องจัดการ 2 รายการ")
+      expect(sent_payloads.last[:body]).to include("จ่ายค่าบัตรเครดิต", "สบู่")
+
+      task = AlertTask.find_by!(user: user, source_type: "custom_reminder", source_id: reminder.id, status: "pending")
+      expect(task.notify_count).to eq(1)
+
+      # Next day without resolving -> re-notifies both with mixed repeat title
+      res2 = Notifications::DispatchDailyService.call(now: day1 + 1.day)
+      expect(res2[:sent]).to eq(1)
+      expect(sent_payloads.last[:title]).to eq("เตือนซ้ำ: ยังเหลือ 2 รายการต้องจัดการ")
+      expect(task.reload.notify_count).to eq(2)
+    end
+  end
 end

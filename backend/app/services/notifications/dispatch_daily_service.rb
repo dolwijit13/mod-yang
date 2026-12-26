@@ -44,6 +44,8 @@ module Notifications
         end
       end
 
+      Alerts::SyncDueCustomRemindersService.call(user: user, local_today: local_today)
+
       due_tasks = user.alert_tasks.active_for_date(local_today).ordered_for_checklist.to_a
       if due_tasks.empty?
         outcome[:skipped] += 1
@@ -132,8 +134,18 @@ module Notifications
 
     def build_grouped_payload(due_tasks)
       has_repeat = due_tasks.any? { |task| task.notify_count.positive? }
+      has_low_stock = due_tasks.any? { |task| task.source_type == "low_stock" }
+      has_reminder = due_tasks.any? { |task| task.source_type == "custom_reminder" }
       count = due_tasks.size
-      title = has_repeat ? "เตือนซ้ำ: ยังเหลือ #{count} รายการต้องซื้อ" : "ของใกล้หมด #{count} รายการ"
+
+      title =
+        if has_low_stock && !has_reminder
+          has_repeat ? "เตือนซ้ำ: ยังเหลือ #{count} รายการต้องซื้อ" : "ของใกล้หมด #{count} รายการ"
+        elsif !has_low_stock && has_reminder
+          has_repeat ? "เตือนซ้ำ: ยังเหลือ #{count} รายการต้องทำ" : "แจ้งเตือน #{count} รายการ"
+        else
+          has_repeat ? "เตือนซ้ำ: ยังเหลือ #{count} รายการต้องจัดการ" : "รายการต้องจัดการ #{count} รายการ"
+        end
 
       preview_names = due_tasks.first(3).map { |task| task.title.sub(/\Aซื้อ\s+/, "") }
       extra = count - preview_names.size

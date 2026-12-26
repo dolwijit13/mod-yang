@@ -10,6 +10,7 @@ class User < ApplicationRecord
   has_many :item_variants, dependent: :destroy
   has_many :stock_transactions, dependent: :destroy
   has_many :alert_tasks, dependent: :destroy
+  has_many :custom_reminders, dependent: :destroy
   has_many :push_subscriptions, dependent: :destroy
   has_many :notification_logs, dependent: :destroy
 

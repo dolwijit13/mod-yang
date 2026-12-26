@@ -7,7 +7,7 @@ import { apiFetch } from "@/lib/client-api";
 
 const NAV_ITEMS = [
   { href: "/", label: "Stock", thai: "สต็อก" },
-  { href: "/checklist", label: "Checklist", thai: "ต้องซื้อ" },
+  { href: "/checklist", label: "Checklist", thai: "เช็กลิสต์" },
   { href: "/stats", label: "Stats", thai: "สถิติ" },
   { href: "/settings", label: "Settings", thai: "ตั้งค่า" },
 ] as const;
@@ -66,7 +66,7 @@ export function BottomNav({ initialPendingCount = 0 }: BottomNavProps) {
                 {item.thai}
                 {showBadge && (
                   <span
-                    aria-label={`${pendingCount} รายการต้องซื้อ`}
+                    aria-label={`${pendingCount} รายการต้องจัดการ`}
                     className="absolute -right-5 -top-2 inline-flex min-w-4 items-center justify-center rounded-full bg-[var(--alert)] px-1 text-[10px] font-bold leading-4 text-white tabular-nums"
                   >
                     {pendingCount > 99 ? "99+" : pendingCount}
