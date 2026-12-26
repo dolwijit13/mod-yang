@@ -37,6 +37,7 @@ module Stock
 
           item.update!(current_stock: restored_stock)
           @transaction.update!(undone_at: Time.current)
+          Alerts::SyncLowStockTaskService.call(item)
         end
       end
 

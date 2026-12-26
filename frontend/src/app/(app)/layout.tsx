@@ -1,4 +1,7 @@
+import { cookies } from "next/headers";
 import { BottomNav } from "@/components/BottomNav";
+import { backendFetch } from "@/lib/backend";
+import { sessionCookieName } from "@/lib/cookies";
 import { requireServerUser } from "@/lib/server-auth";
 
 export default async function AppLayout({
@@ -7,6 +10,21 @@ export default async function AppLayout({
   children: React.ReactNode;
 }) {
   const user = await requireServerUser();
+  const cookieStore = await cookies();
+  const token = cookieStore.get(sessionCookieName())?.value;
+
+  let pendingCount = 0;
+  if (token) {
+    try {
+      const res = await backendFetch("/api/v1/checklist", { token });
+      if (res.ok) {
+        const data = (await res.json()) as { meta?: { pending_count?: number } };
+        pendingCount = data.meta?.pending_count ?? 0;
+      }
+    } catch {
+      // Keep badge at 0 if checklist count fails transiently
+    }
+  }
 
   return (
     <div className="mx-auto min-h-dvh max-w-md bg-[var(--bg)] pb-24">
@@ -22,7 +40,7 @@ export default async function AppLayout({
         </span>
       </header>
       <main className="px-4 py-5">{children}</main>
-      <BottomNav />
+      <BottomNav initialPendingCount={pendingCount} />
     </div>
   );
 }

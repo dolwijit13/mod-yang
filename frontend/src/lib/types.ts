@@ -78,3 +78,39 @@ export interface StockMutationResponse {
   item: Item;
   transaction: StockTransaction;
 }
+
+export type AlertTaskStatus = "pending" | "completed" | "dismissed";
+
+export interface AlertTask {
+  id: number;
+  source_type: "low_stock" | "custom_reminder";
+  source_id: number;
+  title: string;
+  detail: string | null;
+  status: AlertTaskStatus;
+  snoozed: boolean;
+  snoozed_until: string | null;
+  notify_count: number;
+  last_notified_on: string | null;
+  resolved_at: string | null;
+  created_at: string;
+  item: Item | null;
+}
+
+export interface ChecklistResponse {
+  pending: AlertTask[];
+  snoozed: AlertTask[];
+  meta: {
+    pending_count: number;
+    snoozed_count: number;
+    total_open: number;
+  };
+}
+
+export interface PushSubscriptionInfo {
+  id: number;
+  device_label: string | null;
+  endpoint_host: string | null;
+  last_seen_at: string | null;
+  created_at: string;
+}
