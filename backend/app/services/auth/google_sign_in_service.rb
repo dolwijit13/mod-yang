@@ -40,12 +40,14 @@ module Auth
         raise ForbiddenError, "Account conflict"
       end
 
-      User.create!(
+      user = User.create!(
         email: identity.email,
         google_sub: identity.sub,
         name: identity.name,
         avatar_url: identity.avatar_url
       )
+      Categories::SeedDefaultsService.call(user)
+      user
     end
 
     def email_matches?(actual, expected)

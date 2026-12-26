@@ -8,6 +8,30 @@ Rails.application.routes.draw do
       post "auth/google", to: "auth#google"
       post "auth/logout", to: "auth#logout"
       get "auth/me", to: "auth#me"
+
+      resources :categories, only: %i[index create update destroy]
+
+      resources :items, only: %i[index show create update destroy] do
+        collection do
+          get :suggest
+        end
+
+        member do
+          post :stock_in
+          post :stock_out
+          post :adjust
+        end
+
+        resources :brands, only: %i[index], controller: "item_brands"
+      end
+
+      get "item_brands/:id/variants", to: "item_variants#index"
+
+      resources :stock_transactions, only: %i[index] do
+        member do
+          post :undo
+        end
+      end
     end
   end
 end

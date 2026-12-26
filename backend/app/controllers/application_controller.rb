@@ -12,6 +12,19 @@ class ApplicationController < ActionController::API
     render json: { error: { code: "bad_request", message: "Missing required parameter" } }, status: :bad_request
   end
 
+  rescue_from Stock::Errors::ValidationError do |err|
+    render json: { error: { code: err.code, message: err.message } }, status: :unprocessable_content
+  end
+
+  rescue_from ActiveRecord::RecordInvalid do |err|
+    render json: {
+      error: {
+        code: "validation_error",
+        message: err.record.errors.full_messages.first || "Invalid input"
+      }
+    }, status: :unprocessable_content
+  end
+
   private
 
   attr_reader :current_user, :current_session
