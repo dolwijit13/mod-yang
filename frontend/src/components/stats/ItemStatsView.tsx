@@ -172,7 +172,7 @@ export function ItemStatsView({
         points={stats.trends}
         selectedMonth={summary.month}
         onSelectMonth={onSelectMonth}
-        title={`แนวโน้มยอดซื้อ ${item.name} (6 เดือน)`}
+        title={`ยอดซื้อ vs ยอดใช้ ${item.name} (6 เดือน)`}
       />
 
       {showBrandComparison && (

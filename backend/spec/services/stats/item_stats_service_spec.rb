@@ -92,6 +92,9 @@ RSpec.describe Stats::ItemStatsService do
     expect(burn[:estimated_days_remaining]).to eq(30)
     expect(burn[:estimated_monthly_cost]).to eq(84.0)
 
+    dec_point = stats[:trends].find { |p| p[:month] == "2026-12" }
+    expect(dec_point[:estimated_usage_cost]).to eq(96.0)
+
     # Recent purchases newest-first with delta_percent vs previous known purchase
     purchases = stats[:recent_purchases]
     expect(purchases.size).to eq(3)

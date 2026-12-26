@@ -36,6 +36,7 @@ export function StatsWorkspace({
 }: StatsWorkspaceProps) {
   const [monthly, setMonthly] = useState<MonthlySummaryResponse>(initialMonthly);
   const [itemStats, setItemStats] = useState<ItemStatsResponse | null>(initialItemStats);
+  const [topTab, setTopTab] = useState<"spend" | "usage">("spend");
   const [searchValue, setSearchValue] = useState<ComboboxValue<Item>>({
     id: null,
     label: "",
@@ -146,6 +147,7 @@ export function StatsWorkspace({
   }
 
   const momLabel = formatMomPercent(monthly.mom_percent);
+  const usageMomLabel = formatMomPercent(monthly.usage_mom_percent);
 
   return (
     <section className="space-y-4">
@@ -214,38 +216,73 @@ export function StatsWorkspace({
         />
       ) : (
         <>
-          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
-            <p className="text-xs text-[var(--muted)]">
-              ยอดซื้อรวมเดือน {formatThaiMonth(monthly.month)}
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+            <p className="mb-3 text-xs text-[var(--muted)]">
+              สรุปเดือน {formatThaiMonth(monthly.month)}
             </p>
-            <div className="mt-1 flex flex-wrap items-baseline gap-2">
-              <span className="text-3xl font-semibold tracking-tight tabular-nums text-[var(--ink)]">
-                {formatBaht(monthly.total_spend)}
-              </span>
-              {momLabel && (
-                <span
-                  className={`rounded-md px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
-                    monthly.mom_delta > 0
-                      ? "bg-[var(--alert-soft)] text-[var(--alert)]"
-                      : "bg-[var(--accent)]/10 text-[var(--accent)]"
-                  }`}
-                >
-                  {momLabel} เทียบเดือนก่อน
-                </span>
-              )}
-            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-xl bg-[var(--bg)] p-3">
+                <p className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--muted)]">
+                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--accent)]" />
+                  ยอดซื้อ
+                </p>
+                <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-[var(--ink)]">
+                  {formatBaht(monthly.total_spend)}
+                </p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] tabular-nums">
+                  {momLabel && (
+                    <span
+                      className={`rounded px-1.5 py-0.5 font-semibold ${
+                        monthly.mom_delta > 0
+                          ? "bg-[var(--alert-soft)] text-[var(--alert)]"
+                          : "bg-[var(--accent)]/10 text-[var(--accent)]"
+                      }`}
+                    >
+                      {momLabel}
+                    </span>
+                  )}
+                  <span className="text-[var(--muted)]">
+                    ซื้อ {monthly.known_tx_count} ครั้ง
+                    {monthly.free_tx_count > 0 ? ` · ฟรี ${monthly.free_tx_count}` : ""}
+                  </span>
+                </div>
+              </div>
 
-            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--muted)] tabular-nums">
-              <span>ซื้อ {monthly.known_tx_count} ครั้ง</span>
-              {monthly.free_tx_count > 0 && (
-                <span>ฟรี {monthly.free_tx_count} ครั้ง</span>
-              )}
-              <span>หยิบใช้ {monthly.out_tx_count} ครั้ง</span>
+              <div className="rounded-xl bg-[var(--bg)] p-3">
+                <p className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--muted)]">
+                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--alert)]" />
+                  ยอดใช้ (ประเมิน)
+                </p>
+                <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-[var(--ink)]">
+                  ~{formatBaht(monthly.total_usage_cost)}
+                </p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] tabular-nums">
+                  {usageMomLabel && (
+                    <span
+                      className={`rounded px-1.5 py-0.5 font-semibold ${
+                        monthly.usage_mom_delta > 0
+                          ? "bg-[var(--alert-soft)] text-[var(--alert)]"
+                          : "bg-[var(--accent)]/10 text-[var(--accent)]"
+                      }`}
+                    >
+                      {usageMomLabel}
+                    </span>
+                  )}
+                  <span className="text-[var(--muted)]">
+                    หยิบใช้ {monthly.out_tx_count} ครั้ง
+                  </span>
+                </div>
+              </div>
             </div>
 
             {monthly.excluded_na_count > 0 && (
               <p className="mt-3 rounded-lg bg-[var(--bg)] px-3 py-2 text-xs text-[var(--muted)]">
-                ไม่รวม <strong>{monthly.excluded_na_count} รายการ</strong> ที่ระบุราคาเป็น N/A
+                ยอดซื้อไม่รวม <strong>{monthly.excluded_na_count} รายการ</strong> ที่ระบุราคาเป็น N/A
+              </p>
+            )}
+            {monthly.unpriced_out_tx_count > 0 && (
+              <p className="mt-2 rounded-lg bg-[var(--bg)] px-3 py-2 text-xs text-[var(--muted)]">
+                ยอดใช้ไม่รวม <strong>{monthly.unpriced_out_tx_count} ครั้ง</strong> ที่ยังไม่มีประวัติราคาซื้อ
               </p>
             )}
           </div>
@@ -258,42 +295,113 @@ export function StatsWorkspace({
 
           <CategoryBreakdownCard rows={monthly.by_category} />
 
-          {monthly.top_items.length > 0 && (
+          {(monthly.top_items.length > 0 || monthly.top_usage_items.length > 0) && (
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
-              <h2 className="mb-3 text-sm font-semibold text-[var(--ink)]">
-                ใช้จ่ายสูงสุดเดือนนี้
-              </h2>
-              <ul className="divide-y divide-[var(--border)]">
-                {monthly.top_items.map((item) => (
-                  <li key={item.item_id}>
-                    <button
-                      type="button"
-                      disabled={loading}
-                      onClick={() => void loadItemStats(item.item_id, monthly.month)}
-                      className="flex w-full items-center justify-between gap-2 py-2.5 text-left text-xs transition-colors hover:bg-[var(--bg)]/60 disabled:opacity-60"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate font-medium text-[var(--ink)]">
-                          {item.item_name}
-                        </p>
-                        <p className="text-[11px] text-[var(--muted)] tabular-nums">
-                          {formatQuantity(item.total_qty)} {item.base_unit} ·{" "}
-                          {item.purchase_count} ครั้ง
-                          {item.avg_unit_price !== null
-                            ? ` · เฉลี่ย ${formatBaht(item.avg_unit_price)}/${item.base_unit}`
-                            : ""}
-                        </p>
-                      </div>
-                      <span className="flex shrink-0 items-center gap-1.5 font-semibold tabular-nums text-[var(--ink)]">
-                        {formatBaht(item.total_spend)}
-                        <span aria-hidden="true" className="text-[var(--muted)]">
-                          ›
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-[var(--ink)]">
+                  อันดับสูงสุดเดือนนี้
+                </h2>
+                <div className="flex gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setTopTab("spend")}
+                    className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                      topTab === "spend"
+                        ? "bg-[var(--accent)] text-white"
+                        : "text-[var(--muted)] hover:text-[var(--ink)]"
+                    }`}
+                  >
+                    ซื้อสูงสุด
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTopTab("usage")}
+                    className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                      topTab === "usage"
+                        ? "bg-[var(--alert)] text-white"
+                        : "text-[var(--muted)] hover:text-[var(--ink)]"
+                    }`}
+                  >
+                    ใช้จริงสูงสุด
+                  </button>
+                </div>
+              </div>
+
+              {topTab === "spend" ? (
+                monthly.top_items.length === 0 ? (
+                  <p className="py-3 text-center text-xs text-[var(--muted)]">
+                    ไม่มีรายการซื้อแบบระบุราคาในเดือนนี้
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-[var(--border)]">
+                    {monthly.top_items.map((item) => (
+                      <li key={item.item_id}>
+                        <button
+                          type="button"
+                          disabled={loading}
+                          onClick={() => void loadItemStats(item.item_id, monthly.month)}
+                          className="flex w-full items-center justify-between gap-2 py-2.5 text-left text-xs transition-colors hover:bg-[var(--bg)]/60 disabled:opacity-60"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-[var(--ink)]">
+                              {item.item_name}
+                            </p>
+                            <p className="text-[11px] text-[var(--muted)] tabular-nums">
+                              {formatQuantity(item.total_qty)} {item.base_unit} ·{" "}
+                              {item.purchase_count} ครั้ง
+                              {item.avg_unit_price !== null
+                                ? ` · เฉลี่ย ${formatBaht(item.avg_unit_price)}/${item.base_unit}`
+                                : ""}
+                            </p>
+                          </div>
+                          <span className="flex shrink-0 items-center gap-1.5 font-semibold tabular-nums text-[var(--ink)]">
+                            {formatBaht(item.total_spend)}
+                            <span aria-hidden="true" className="text-[var(--muted)]">
+                              ›
+                            </span>
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )
+              ) : monthly.top_usage_items.length === 0 ? (
+                <p className="py-3 text-center text-xs text-[var(--muted)]">
+                  ไม่มีรายการหยิบใช้ที่ประเมินราคาได้ในเดือนนี้
+                </p>
+              ) : (
+                <ul className="divide-y divide-[var(--border)]">
+                  {monthly.top_usage_items.map((item) => (
+                    <li key={item.item_id}>
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => void loadItemStats(item.item_id, monthly.month)}
+                        className="flex w-full items-center justify-between gap-2 py-2.5 text-left text-xs transition-colors hover:bg-[var(--bg)]/60 disabled:opacity-60"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-[var(--ink)]">
+                            {item.item_name}
+                          </p>
+                          <p className="text-[11px] text-[var(--muted)] tabular-nums">
+                            ใช้ {formatQuantity(item.total_qty_out)} {item.base_unit} ·{" "}
+                            {item.out_tx_count} ครั้ง
+                            {item.reference_unit_price !== null
+                              ? ` · อ้างอิง ${formatBaht(item.reference_unit_price)}/${item.base_unit}`
+                              : ""}
+                          </p>
+                        </div>
+                        <span className="flex shrink-0 items-center gap-1.5 font-semibold tabular-nums text-[var(--ink)]">
+                          ~{formatBaht(item.usage_cost)}
+                          <span aria-hidden="true" className="text-[var(--muted)]">
+                            ›
+                          </span>
                         </span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
 
