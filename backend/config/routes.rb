@@ -32,6 +32,10 @@ Rails.application.routes.draw do
           post :undo
         end
       end
+
+      get "stats/monthly", to: "stats#monthly"
+      get "stats/trends", to: "stats#trends"
+      get "stats/insights", to: "stats#insights"
     end
   end
 end
