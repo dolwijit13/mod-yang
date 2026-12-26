@@ -99,6 +99,7 @@ RSpec.describe "Stock Mutation Services" do
       NotificationLog.delete_all
       PushSubscription.delete_all
       AlertTask.delete_all
+      CustomReminder.delete_all
       StockTransaction.delete_all
       ItemVariant.delete_all
       ItemBrand.delete_all
@@ -112,6 +113,7 @@ RSpec.describe "Stock Mutation Services" do
       NotificationLog.delete_all
       PushSubscription.delete_all
       AlertTask.delete_all
+      CustomReminder.delete_all
       StockTransaction.delete_all
       ItemVariant.delete_all
       ItemBrand.delete_all

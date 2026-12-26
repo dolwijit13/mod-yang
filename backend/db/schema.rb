@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_26_162002) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_010000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -31,8 +31,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_162002) do
     t.index ["user_id", "status", "snoozed_until"], name: "index_alert_tasks_on_user_id_and_status_and_snoozed_until"
     t.index ["user_id"], name: "index_alert_tasks_on_user_id"
     t.check_constraint "notify_count >= 0", name: "alert_tasks_notify_count_non_negative"
-    t.check_constraint "source_type::text = ANY (ARRAY['low_stock'::character varying, 'custom_reminder'::character varying]::text[])", name: "alert_tasks_source_type_valid"
-    t.check_constraint "status::text = ANY (ARRAY['pending'::character varying, 'completed'::character varying, 'dismissed'::character varying]::text[])", name: "alert_tasks_status_valid"
+    t.check_constraint "source_type::text = ANY (ARRAY['low_stock'::character varying::text, 'custom_reminder'::character varying::text])", name: "alert_tasks_source_type_valid"
+    t.check_constraint "status::text = ANY (ARRAY['pending'::character varying::text, 'completed'::character varying::text, 'dismissed'::character varying::text])", name: "alert_tasks_status_valid"
   end
 
   create_table "categories", force: :cascade do |t|
@@ -44,6 +44,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_162002) do
     t.index "user_id, lower((name)::text)", name: "index_categories_on_user_id_and_lower_name", unique: true
     t.index ["user_id", "sort_order"], name: "index_categories_on_user_id_and_sort_order"
     t.index ["user_id"], name: "index_categories_on_user_id"
+  end
+
+  create_table "custom_reminders", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "title", null: false
+    t.text "note"
+    t.string "recurrence", default: "once", null: false
+    t.date "next_due_date", null: false
+    t.integer "lead_days", default: 0, null: false
+    t.boolean "active", default: true, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["user_id", "active", "next_due_date"], name: "index_custom_reminders_on_user_active_due"
+    t.index ["user_id"], name: "index_custom_reminders_on_user_id"
+    t.check_constraint "lead_days >= 0 AND lead_days <= 30", name: "custom_reminders_lead_days_range"
+    t.check_constraint "recurrence::text = ANY (ARRAY['once'::character varying, 'weekly'::character varying, 'monthly'::character varying, 'yearly'::character varying]::text[])", name: "custom_reminders_recurrence_valid"
   end
 
   create_table "item_brands", force: :cascade do |t|
@@ -107,8 +123,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_162002) do
     t.index ["push_subscription_id"], name: "index_notification_logs_on_push_subscription_id"
     t.index ["user_id", "dispatch_kind", "dispatch_date", "status"], name: "index_notification_logs_on_user_kind_date_status"
     t.index ["user_id"], name: "index_notification_logs_on_user_id"
-    t.check_constraint "dispatch_kind::text = ANY (ARRAY['daily'::character varying, 'zero_stock'::character varying, 'test'::character varying]::text[])", name: "notification_logs_kind_valid"
-    t.check_constraint "status::text = ANY (ARRAY['sent'::character varying, 'failed'::character varying, 'skipped'::character varying]::text[])", name: "notification_logs_status_valid"
+    t.check_constraint "dispatch_kind::text = ANY (ARRAY['daily'::character varying::text, 'zero_stock'::character varying::text, 'test'::character varying::text])", name: "notification_logs_kind_valid"
+    t.check_constraint "status::text = ANY (ARRAY['sent'::character varying::text, 'failed'::character varying::text, 'skipped'::character varying::text])", name: "notification_logs_status_valid"
   end
 
   create_table "push_subscriptions", force: :cascade do |t|
@@ -191,6 +207,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_162002) do
 
   add_foreign_key "alert_tasks", "users"
   add_foreign_key "categories", "users"
+  add_foreign_key "custom_reminders", "users"
   add_foreign_key "item_brands", "items", on_delete: :cascade
   add_foreign_key "item_brands", "users"
   add_foreign_key "item_variants", "item_brands", on_delete: :cascade

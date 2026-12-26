@@ -38,6 +38,8 @@ Rails.application.routes.draw do
       post "checklist/:id/snooze", to: "checklist#snooze"
       post "checklist/:id/dismiss", to: "checklist#dismiss"
 
+      resources :custom_reminders, only: %i[index create update destroy]
+
       get "push/vapid_public_key", to: "push#vapid_public_key"
       get "push/subscriptions", to: "push#subscriptions"
       post "push/subscriptions", to: "push#create_subscription"
