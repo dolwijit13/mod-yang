@@ -20,6 +20,8 @@ interface SearchableComboboxProps<T = unknown> {
   disabledHint?: string;
   createPrefix?: string;
   emptyText?: string;
+  allowCreate?: boolean;
+  showMatchedBadge?: boolean;
 }
 
 export function SearchableCombobox<T = unknown>({
@@ -34,6 +36,8 @@ export function SearchableCombobox<T = unknown>({
   disabledHint,
   createPrefix = "เพิ่มใหม่",
   emptyText = "พิมพ์เพื่อค้นหาหรือเพิ่มใหม่",
+  allowCreate = true,
+  showMatchedBadge = true,
 }: SearchableComboboxProps<T>) {
   const [open, setOpen] = useState(false);
   const [options, setOptions] = useState<ComboboxOption<T>[]>([]);
@@ -69,7 +73,7 @@ export function SearchableCombobox<T = unknown>({
 
   const trimmed = value.label.trim();
   const exactMatch = findExactOptionMatch(options, value.label);
-  const canCreate = trimmed.length > 0 && !exactMatch;
+  const canCreate = allowCreate && trimmed.length > 0 && !exactMatch;
 
   function handleSelectOption(option: ComboboxOption<T>) {
     onChange({ id: option.id, label: option.label, data: option.data });
@@ -88,7 +92,7 @@ export function SearchableCombobox<T = unknown>({
           {label}
           {required ? " *" : ""}
         </label>
-        {value.id !== null && !disabled && (
+        {showMatchedBadge && value.id !== null && !disabled && (
           <span className="rounded bg-[var(--accent)]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
             รายการเดิม
           </span>

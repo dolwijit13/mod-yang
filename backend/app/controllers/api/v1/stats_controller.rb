@@ -18,6 +18,18 @@ module Api
         data = Stats::ActionableInsightsService.call(user: current_user)
         render json: data, status: :ok
       end
+
+      def item
+        target_item = current_user.items.includes(:category).find(params[:id])
+        months = params[:months].presence ? params[:months].to_i : 6
+        data = Stats::ItemStatsService.call(
+          user: current_user,
+          item: target_item,
+          month: params[:month],
+          months: months
+        )
+        render json: data, status: :ok
+      end
     end
   end
 end

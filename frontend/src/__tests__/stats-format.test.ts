@@ -3,6 +3,8 @@ import {
   computeBarHeights,
   formatMomPercent,
   formatThaiMonth,
+  isValidItemIdParam,
+  isValidMonthParam,
   shiftMonth,
 } from "@/lib/stats-format";
 
@@ -24,5 +26,17 @@ describe("stats-format helpers", () => {
     expect(formatMomPercent(-12.5)).toBe("-12.5%");
     expect(computeBarHeights([0, 50, 100], 100)).toEqual([0, 50, 100]);
     expect(computeBarHeights([0, 0, 0], 100)).toEqual([0, 0, 0]);
+  });
+
+  it("validates query params strictly", () => {
+    expect(isValidMonthParam("2026-12")).toBe(true);
+    expect(isValidMonthParam("2026-13")).toBe(false);
+    expect(isValidMonthParam("bad")).toBe(false);
+    expect(isValidMonthParam(undefined)).toBe(false);
+
+    expect(isValidItemIdParam("42")).toBe(true);
+    expect(isValidItemIdParam("42abc")).toBe(false);
+    expect(isValidItemIdParam("../1")).toBe(false);
+    expect(isValidItemIdParam(undefined)).toBe(false);
   });
 });

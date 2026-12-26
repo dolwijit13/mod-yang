@@ -101,12 +101,15 @@ module Stats
     def build_top_items(known_txs)
       grouped = known_txs.group_by(&:item)
       grouped.map do |item, txs|
+        total_spend = txs.sum { |tx| tx.total_price.to_f }.round(2)
+        total_qty = txs.sum { |tx| tx.base_qty_delta.to_f }.round(2)
         {
           item_id: item.id,
           item_name: item.name,
           base_unit: item.base_unit,
-          total_spend: txs.sum { |tx| tx.total_price.to_f }.round(2),
-          total_qty: txs.sum { |tx| tx.base_qty_delta.to_f }.round(2),
+          total_spend: total_spend,
+          total_qty: total_qty,
+          avg_unit_price: total_qty.positive? ? (total_spend / total_qty).round(2) : nil,
           purchase_count: txs.size
         }
       end.sort_by { |row| [ -row[:total_spend], row[:item_name] ] }.first(5)

@@ -36,6 +36,7 @@ Rails.application.routes.draw do
       get "stats/monthly", to: "stats#monthly"
       get "stats/trends", to: "stats#trends"
       get "stats/insights", to: "stats#insights"
+      get "stats/items/:id", to: "stats#item"
     end
   end
 end

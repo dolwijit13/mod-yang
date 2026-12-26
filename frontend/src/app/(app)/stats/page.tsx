@@ -2,18 +2,31 @@ import { cookies } from "next/headers";
 import { StatsWorkspace } from "@/components/stats/StatsWorkspace";
 import { backendFetch } from "@/lib/backend";
 import { sessionCookieName } from "@/lib/cookies";
+import { isValidItemIdParam, isValidMonthParam } from "@/lib/stats-format";
 import type {
   InsightsResponse,
+  ItemStatsResponse,
   MonthlySummaryResponse,
   SpendingTrendsResponse,
 } from "@/lib/stats-types";
 
-export default async function StatsPage() {
+interface StatsPageProps {
+  searchParams?: Promise<{ item_id?: string; month?: string }>;
+}
+
+export default async function StatsPage({ searchParams }: StatsPageProps) {
   const cookieStore = await cookies();
   const token = cookieStore.get(sessionCookieName())?.value;
+  const resolvedParams = searchParams ? await searchParams : {};
+  const validMonth = isValidMonthParam(resolvedParams.month)
+    ? resolvedParams.month
+    : undefined;
+  const validItemId = isValidItemIdParam(resolvedParams.item_id)
+    ? resolvedParams.item_id
+    : undefined;
 
   let monthly: MonthlySummaryResponse = {
-    month: new Date().toISOString().slice(0, 7),
+    month: validMonth ?? new Date().toISOString().slice(0, 7),
     timezone: "Asia/Bangkok",
     total_spend: 0,
     known_tx_count: 0,
@@ -33,17 +46,33 @@ export default async function StatsPage() {
     price_changes: [],
     top_spending_90d: [],
   };
+  let initialItemStats: ItemStatsResponse | null = null;
 
   if (token) {
     try {
-      const [mRes, tRes, iRes] = await Promise.all([
-        backendFetch("/api/v1/stats/monthly", { token }),
+      const monthQuery = validMonth
+        ? `?month=${encodeURIComponent(validMonth)}`
+        : "";
+      const requests: Promise<Response>[] = [
+        backendFetch(`/api/v1/stats/monthly${monthQuery}`, { token }),
         backendFetch("/api/v1/stats/trends", { token }),
         backendFetch("/api/v1/stats/insights", { token }),
-      ]);
+      ];
+      if (validItemId) {
+        requests.push(
+          backendFetch(
+            `/api/v1/stats/items/${encodeURIComponent(validItemId)}${monthQuery}`,
+            { token }
+          )
+        );
+      }
+      const [mRes, tRes, iRes, itemRes] = await Promise.all(requests);
       if (mRes.ok) monthly = (await mRes.json()) as MonthlySummaryResponse;
       if (tRes.ok) trends = (await tRes.json()) as SpendingTrendsResponse;
       if (iRes.ok) insights = (await iRes.json()) as InsightsResponse;
+      if (itemRes?.ok) {
+        initialItemStats = (await itemRes.json()) as ItemStatsResponse;
+      }
     } catch {
       // Fallback to empty defaults on transient backend error
     }
@@ -54,6 +83,7 @@ export default async function StatsPage() {
       initialMonthly={monthly}
       initialTrends={trends}
       initialInsights={insights}
+      initialItemStats={initialItemStats}
     />
   );
 }

@@ -39,6 +39,14 @@ export function formatMomPercent(percent: number | null): string | null {
   return `${prefix}${percent.toFixed(1).replace(/\.0$/, "")}%`;
 }
 
+export function isValidMonthParam(value: string | undefined): value is string {
+  return typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+}
+
+export function isValidItemIdParam(value: string | undefined): value is string {
+  return typeof value === "string" && /^\d+$/.test(value);
+}
+
 export function computeBarHeights(values: number[], maxHeightPx: number): number[] {
   const maxVal = Math.max(...values, 0);
   if (maxVal <= 0) return values.map(() => 0);

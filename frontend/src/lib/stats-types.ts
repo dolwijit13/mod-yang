@@ -12,6 +12,7 @@ export interface TopItemRow {
   base_unit: string;
   total_spend: number;
   total_qty: number;
+  avg_unit_price: number | null;
   purchase_count: number;
 }
 
@@ -72,4 +73,101 @@ export interface InsightsResponse {
   runout_predictions: RunoutPrediction[];
   price_changes: PriceChangeRow[];
   top_spending_90d: TopItemRow[];
+}
+
+export interface ItemStatsItemInfo {
+  id: number;
+  name: string;
+  category_id: number | null;
+  category_name: string | null;
+  base_unit: string;
+  current_stock: number;
+  min_stock: number;
+  stock_status: "ok" | "low" | "out";
+  archived: boolean;
+}
+
+export interface ItemMonthSummary {
+  month: string;
+  total_spend: number;
+  previous_month_spend: number;
+  mom_delta: number;
+  mom_percent: number | null;
+  known_tx_count: number;
+  free_tx_count: number;
+  excluded_na_count: number;
+  known_qty_in: number;
+  total_qty_in: number;
+  avg_unit_price: number | null;
+  avg_per_purchase: number | null;
+  out_tx_count: number;
+  total_qty_out: number;
+  reference_unit_price: number | null;
+  reference_price_source: "month_avg" | "latest_known" | null;
+  estimated_usage_cost: number | null;
+}
+
+export interface ItemAverages {
+  window_months: number;
+  tracked_months: number;
+  active_purchase_months: number;
+  window_total_spend: number;
+  monthly_spend_avg: number;
+  overall_avg_unit_price: number | null;
+  latest_unit_price: number | null;
+  all_time_total_spend: number;
+  all_time_purchase_count: number;
+}
+
+export interface ItemBurnRate {
+  window_days: number;
+  consumed_in_window: number;
+  daily_burn_rate: number;
+  monthly_burn_qty: number;
+  estimated_days_remaining: number | null;
+  estimated_monthly_cost: number | null;
+}
+
+export interface ItemTrendMonthPoint extends TrendMonthPoint {
+  total_qty_in: number;
+  total_qty_out: number;
+  avg_unit_price: number | null;
+}
+
+export interface ItemBrandComparisonRow {
+  brand_id: number | null;
+  brand_name: string | null;
+  variant_id: number | null;
+  variant_name: string | null;
+  purchase_count: number;
+  total_qty: number;
+  total_spend: number;
+  avg_unit_price: number | null;
+  latest_unit_price: number | null;
+  latest_occurred_at: string;
+}
+
+export interface ItemPurchaseHistoryRow {
+  id: number;
+  occurred_at: string;
+  input_qty: number;
+  input_unit: string;
+  base_qty: number;
+  total_price: number | null;
+  unit_price: number | null;
+  delta_percent: number | null;
+  brand_name: string | null;
+  variant_name: string | null;
+  note: string | null;
+}
+
+export interface ItemStatsResponse {
+  timezone: string;
+  item: ItemStatsItemInfo;
+  month_summary: ItemMonthSummary;
+  averages: ItemAverages;
+  burn_rate: ItemBurnRate;
+  trends: ItemTrendMonthPoint[];
+  by_brand: ItemBrandComparisonRow[];
+  recent_purchases: ItemPurchaseHistoryRow[];
 }

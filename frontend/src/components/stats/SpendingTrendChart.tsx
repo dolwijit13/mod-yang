@@ -8,12 +8,14 @@ interface SpendingTrendChartProps {
   points: TrendMonthPoint[];
   selectedMonth: string;
   onSelectMonth: (month: string) => void;
+  title?: string;
 }
 
 export function SpendingTrendChart({
   points,
   selectedMonth,
   onSelectMonth,
+  title = "แนวโน้มยอดซื้อ 6 เดือนล่าสุด",
 }: SpendingTrendChartProps) {
   const chartHeight = 112;
   const heights = computeBarHeights(
@@ -26,7 +28,7 @@ export function SpendingTrendChart({
     <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
       <div className="mb-3 flex items-baseline justify-between gap-2">
         <h2 className="text-sm font-semibold text-[var(--ink)]">
-          แนวโน้มยอดซื้อ 6 เดือนล่าสุด
+          {title}
         </h2>
         <span className="text-[11px] text-[var(--muted)] tabular-nums">
           สูงสุด {formatBaht(maxSpend)}
