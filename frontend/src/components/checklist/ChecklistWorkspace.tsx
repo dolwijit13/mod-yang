@@ -50,15 +50,17 @@ export function ChecklistWorkspace({
         apiFetch("/api/v1/checklist"),
         apiFetch("/api/v1/custom_reminders"),
       ]);
+      let nextPendingCount: number | undefined;
       if (cRes.ok) {
         const body = (await cRes.json()) as ChecklistResponse;
         setData(body);
+        nextPendingCount = body.meta.pending_count;
       }
       if (rRes.ok) {
         const body = (await rRes.json()) as CustomRemindersResponse;
         setReminders(body);
       }
-      notifyChecklistChanged();
+      notifyChecklistChanged(nextPendingCount);
     } catch {
       // Keep current lists visible
     }

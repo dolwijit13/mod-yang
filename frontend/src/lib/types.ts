@@ -77,6 +77,7 @@ export interface StockTransaction {
 export interface StockMutationResponse {
   item: Item;
   transaction: StockTransaction;
+  pending_checklist_count?: number;
 }
 
 export type AlertTaskStatus = "pending" | "completed" | "dismissed";

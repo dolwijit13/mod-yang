@@ -1,9 +1,15 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { backendFetch, type UserProfile } from "./backend";
 import { sessionCookieName } from "./cookies";
 
-export async function requireServerUser(): Promise<UserProfile> {
+export interface ServerAuthState {
+  user: UserProfile;
+  pendingChecklistCount: number;
+}
+
+export const getServerAuth = cache(async (): Promise<ServerAuthState> => {
   const cookieStore = await cookies();
   const token = cookieStore.get(sessionCookieName())?.value;
 
@@ -25,10 +31,23 @@ export async function requireServerUser(): Promise<UserProfile> {
     redirect("/login");
   }
 
-  const data = (await response.json()) as { user?: UserProfile };
+  const data = (await response.json()) as {
+    user?: UserProfile;
+    pending_checklist_count?: number;
+  };
   if (!data.user) {
     redirect("/login");
   }
 
-  return data.user;
+  return {
+    user: data.user,
+    pendingChecklistCount:
+      typeof data.pending_checklist_count === "number"
+        ? data.pending_checklist_count
+        : 0,
+  };
+});
+
+export async function requireServerUser(): Promise<UserProfile> {
+  return (await getServerAuth()).user;
 }

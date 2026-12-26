@@ -1,8 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "@/lib/client-api";
 import { notifyChecklistChanged } from "@/lib/push-utils";
+import {
+  computeItemsMeta,
+  computeStockStatus,
+  filterVisibleItems,
+  sortItemsForList,
+  upsertActiveItem,
+  type StockFilterMode,
+} from "@/lib/stock-list";
 import type {
   Category,
   Item,
@@ -26,20 +34,23 @@ interface SnackbarState {
   undoTxId?: number;
 }
 
-type FilterMode = "all" | "low" | "archived" | number;
-
 export function StockWorkspace({
   initialItems,
-  initialMeta,
+  initialMeta: _initialMeta,
   initialCategories,
 }: StockWorkspaceProps) {
-  const [items, setItems] = useState<Item[]>(initialItems);
-  const [meta, setMeta] = useState<ItemsMeta>(initialMeta);
+  void _initialMeta;
+
+  const [activeItems, setActiveItems] = useState<Item[]>(() =>
+    sortItemsForList(initialItems)
+  );
+  const [archivedItems, setArchivedItems] = useState<Item[]>([]);
+  const [archivedLoaded, setArchivedLoaded] = useState(false);
+  const [loadingArchived, setLoadingArchived] = useState(false);
   const [categories, setCategories] = useState<Category[]>(initialCategories);
 
-  const [filter, setFilter] = useState<FilterMode>("all");
+  const [filter, setFilter] = useState<StockFilterMode>("all");
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(false);
   const [busyItemId, setBusyItemId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,7 +61,17 @@ export function StockWorkspace({
   const [snackbar, setSnackbar] = useState<SnackbarState | null>(null);
 
   const snackbarTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const didMountRef = useRef(false);
+
+  const meta = useMemo(() => computeItemsMeta(activeItems), [activeItems]);
+  const visibleItems = useMemo(
+    () =>
+      filterVisibleItems(
+        filter === "archived" ? archivedItems : activeItems,
+        filter,
+        search
+      ),
+    [activeItems, archivedItems, filter, search]
+  );
 
   const showSnackbar = useCallback((next: SnackbarState) => {
     if (snackbarTimerRef.current) clearTimeout(snackbarTimerRef.current);
@@ -66,29 +87,33 @@ export function StockWorkspace({
     };
   }, []);
 
-  const fetchItems = useCallback(async (nextFilter: FilterMode, query: string) => {
-    setLoading(true);
-    setError(null);
-    const params = new URLSearchParams();
-    if (nextFilter === "low") params.set("low_stock", "true");
-    if (nextFilter === "archived") params.set("archived", "true");
-    if (typeof nextFilter === "number") params.set("category_id", String(nextFilter));
-    if (query.trim()) params.set("q", query.trim());
-
+  const refreshActiveItems = useCallback(async () => {
     try {
-      const qs = params.toString();
-      const response = await apiFetch(`/api/v1/items${qs ? `?${qs}` : ""}`);
+      const response = await apiFetch("/api/v1/items");
+      if (!response.ok) return;
+      const data = (await response.json()) as ItemsResponse;
+      setActiveItems(sortItemsForList(data.items));
+    } catch {
+      // Keep current list visible
+    }
+  }, []);
+
+  const loadArchivedItems = useCallback(async () => {
+    setLoadingArchived(true);
+    setError(null);
+    try {
+      const response = await apiFetch("/api/v1/items?archived=true");
       if (!response.ok) {
-        setError("โหลดรายการไม่สำเร็จ");
+        setError("โหลดรายการที่เก็บถาวรไม่สำเร็จ");
         return;
       }
       const data = (await response.json()) as ItemsResponse;
-      setItems(data.items);
-      setMeta(data.meta);
+      setArchivedItems(data.items);
+      setArchivedLoaded(true);
     } catch {
       setError("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้");
     } finally {
-      setLoading(false);
+      setLoadingArchived(false);
     }
   }, []);
 
@@ -103,21 +128,26 @@ export function StockWorkspace({
     }
   }, []);
 
-  // Re-fetch when filter or search changes (skip very first mount since SSR supplied initial data)
-  useEffect(() => {
-    if (!didMountRef.current) {
-      didMountRef.current = true;
-      return;
+  function handleSelectFilter(nextFilter: StockFilterMode) {
+    setFilter(nextFilter);
+    if (nextFilter === "archived" && !archivedLoaded && !loadingArchived) {
+      void loadArchivedItems();
     }
-
-    const timer = setTimeout(() => {
-      void fetchItems(filter, search);
-    }, 200);
-
-    return () => clearTimeout(timer);
-  }, [filter, search, fetchItems]);
+  }
 
   async function handleConsumeOne(item: Item) {
+    if (busyItemId === item.id) return;
+
+    const previousItems = activeItems;
+    const optimisticStock = Math.max(0, Math.round((item.current_stock - 1) * 100) / 100);
+    const optimisticItem: Item = {
+      ...item,
+      current_stock: optimisticStock,
+      stock_status: computeStockStatus(optimisticStock, item.min_stock),
+    };
+
+    // Optimistic UI update: instant feedback before round-trip finishes
+    setActiveItems((prev) => upsertActiveItem(prev, optimisticItem));
     setBusyItemId(item.id);
     setError(null);
 
@@ -133,17 +163,22 @@ export function StockWorkspace({
       };
 
       if (!response.ok || !body.item || !body.transaction) {
+        setActiveItems(previousItems);
         setError(body.error?.message || "ตัดสต็อกไม่สำเร็จ");
         return;
       }
 
-      await fetchItems(filter, search);
-      notifyChecklistChanged();
+      setActiveItems((prev) => upsertActiveItem(prev, body.item!));
+      if (detailItem && detailItem.id === body.item.id) {
+        setDetailItem(body.item);
+      }
+      notifyChecklistChanged(body.pending_checklist_count);
       showSnackbar({
         message: `ตัด ${body.item.name} -1 ${body.item.base_unit}`,
         undoTxId: body.transaction.id,
       });
     } catch {
+      setActiveItems(previousItems);
       setError("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้");
     } finally {
       setBusyItemId(null);
@@ -162,8 +197,16 @@ export function StockWorkspace({
         setError("ย้อนรายการไม่สำเร็จ");
         return;
       }
-      await fetchItems(filter, search);
-      notifyChecklistChanged();
+      const body = (await response.json().catch(() => null)) as Partial<StockMutationResponse> | null;
+      if (body?.item) {
+        setActiveItems((prev) => upsertActiveItem(prev, body.item!));
+        if (detailItem && detailItem.id === body.item.id) {
+          setDetailItem(body.item);
+        }
+      } else {
+        void refreshActiveItems();
+      }
+      notifyChecklistChanged(body?.pending_checklist_count);
       showSnackbar({ message: "ย้อนรายการแล้ว" });
     } catch {
       setError("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้");
@@ -182,7 +225,7 @@ export function StockWorkspace({
             {meta.low_stock_count > 0 && (
               <button
                 type="button"
-                onClick={() => setFilter(filter === "low" ? "all" : "low")}
+                onClick={() => handleSelectFilter(filter === "low" ? "all" : "low")}
                 className="rounded-md bg-[var(--alert-soft)] px-2 py-0.5 font-semibold text-[var(--alert)]"
               >
                 ใกล้หมด/หมด {meta.low_stock_count}
@@ -214,13 +257,13 @@ export function StockWorkspace({
       <div className="flex gap-1.5 overflow-x-auto pb-1">
         {(
           [
-            { key: "all" as FilterMode, label: "ทั้งหมด" },
-            { key: "low" as FilterMode, label: `ใกล้หมด (${meta.low_stock_count})` },
+            { key: "all" as StockFilterMode, label: "ทั้งหมด" },
+            { key: "low" as StockFilterMode, label: `ใกล้หมด (${meta.low_stock_count})` },
             ...categories.map((cat) => ({
-              key: cat.id as FilterMode,
+              key: cat.id as StockFilterMode,
               label: cat.name,
             })),
-            { key: "archived" as FilterMode, label: "เก็บถาวร" },
+            { key: "archived" as StockFilterMode, label: "เก็บถาวร" },
           ]
         ).map((chip) => {
           const active = filter === chip.key;
@@ -228,7 +271,7 @@ export function StockWorkspace({
             <button
               key={String(chip.key)}
               type="button"
-              onClick={() => setFilter(chip.key)}
+              onClick={() => handleSelectFilter(chip.key)}
               className={`shrink-0 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
                 active
                   ? "border-[var(--accent)] bg-[var(--accent)] text-white"
@@ -247,9 +290,9 @@ export function StockWorkspace({
         </p>
       )}
 
-      {loading && items.length === 0 ? (
+      {filter === "archived" && loadingArchived && visibleItems.length === 0 ? (
         <p className="py-10 text-center text-sm text-[var(--muted)]">กำลังโหลด...</p>
-      ) : items.length === 0 ? (
+      ) : visibleItems.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface)] px-5 py-10 text-center">
           <p className="text-sm font-semibold text-[var(--ink)]">
             {filter === "low"
@@ -278,7 +321,7 @@ export function StockWorkspace({
         </div>
       ) : (
         <div className="space-y-2.5">
-          {items.map((item) => (
+          {visibleItems.map((item) => (
             <ItemCard
               key={item.id}
               item={item}
@@ -302,10 +345,13 @@ export function StockWorkspace({
           onSaved={(saved) => {
             setShowForm(false);
             setEditingItem(null);
+            setActiveItems((prev) => upsertActiveItem(prev, saved));
             if (detailItem && detailItem.id === saved.id) {
               setDetailItem(saved);
             }
-            void fetchItems(filter, search);
+            if (saved.archived_at !== null) {
+              setArchivedLoaded(false);
+            }
             void refreshCategories();
             notifyChecklistChanged();
             showSnackbar({
@@ -315,12 +361,11 @@ export function StockWorkspace({
           onRestockedExisting={(result) => {
             setShowForm(false);
             setEditingItem(null);
+            setActiveItems((prev) => upsertActiveItem(prev, result.item));
             if (detailItem && detailItem.id === result.item.id) {
               setDetailItem(result.item);
             }
-            void fetchItems(filter, search);
-            void refreshCategories();
-            notifyChecklistChanged();
+            notifyChecklistChanged(result.pending_checklist_count);
             showSnackbar({
               message: `เติม ${result.item.name} +${result.transaction.base_qty_delta} ${result.item.base_unit}`,
               undoTxId: result.transaction.id,
@@ -335,11 +380,11 @@ export function StockWorkspace({
           onClose={() => setRestockingItem(null)}
           onCompleted={(result) => {
             setRestockingItem(null);
+            setActiveItems((prev) => upsertActiveItem(prev, result.item));
             if (detailItem && detailItem.id === result.item.id) {
               setDetailItem(result.item);
             }
-            void fetchItems(filter, search);
-            notifyChecklistChanged();
+            notifyChecklistChanged(result.pending_checklist_count);
             showSnackbar({
               message: `เติม ${result.item.name} +${result.transaction.base_qty_delta} ${result.item.base_unit}`,
               undoTxId: result.transaction.id,
@@ -357,8 +402,18 @@ export function StockWorkspace({
             setShowForm(true);
           }}
           onRestock={(selected) => setRestockingItem(selected)}
-          onChanged={(_updated, msg) => {
-            void fetchItems(filter, search);
+          onChanged={(updated, msg) => {
+            if (updated) {
+              setActiveItems((prev) => upsertActiveItem(prev, updated));
+              if (updated.archived_at !== null) {
+                setArchivedLoaded(false);
+                if (filter === "archived") void loadArchivedItems();
+              }
+            } else {
+              void refreshActiveItems();
+              setArchivedLoaded(false);
+              if (filter === "archived") void loadArchivedItems();
+            }
             void refreshCategories();
             notifyChecklistChanged();
             if (msg) showSnackbar({ message: msg });

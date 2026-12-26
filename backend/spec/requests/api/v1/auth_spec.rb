@@ -71,10 +71,11 @@ RSpec.describe "Api::V1::Auth", type: :request do
       expect(Session.last.token_digest).not_to eq(raw_token)
       expect(response.headers["Cache-Control"]).to include("no-store")
 
-      # Follow-up /me works with Bearer token
+      # Follow-up /me works with Bearer token and bundles pending_checklist_count
       get "/api/v1/auth/me", headers: { "Authorization" => "Bearer #{raw_token}" }
       expect(response).to have_http_status(:ok)
       expect(response.parsed_body["user"]["email"]).to eq(allowed_email)
+      expect(response.parsed_body["pending_checklist_count"]).to eq(0)
       expect(response.headers["Cache-Control"]).to include("no-store")
 
       # Logout revokes all active sessions for the user

@@ -194,7 +194,8 @@ module Api
       def mutation_payload(result)
         {
           item: result[:item].as_json_payload,
-          transaction: result[:transaction].as_json_payload(undoable: true)
+          transaction: result[:transaction].as_json_payload(undoable: true),
+          pending_checklist_count: pending_checklist_count
         }
       end
     end

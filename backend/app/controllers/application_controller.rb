@@ -55,4 +55,9 @@ class ApplicationController < ActionController::API
 
     token.strip
   end
+
+  def pending_checklist_count
+    today = Time.current.in_time_zone(current_user.timezone).to_date
+    current_user.alert_tasks.active_for_date(today).count
+  end
 end

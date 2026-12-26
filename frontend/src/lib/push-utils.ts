@@ -19,8 +19,12 @@ export function detectDeviceLabel(): string {
   return "Web Browser";
 }
 
-export function notifyChecklistChanged(): void {
+export function notifyChecklistChanged(pendingCount?: number): void {
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event("mod-yang:checklist-changed"));
+    window.dispatchEvent(
+      new CustomEvent<{ pendingCount?: number }>("mod-yang:checklist-changed", {
+        detail: { pendingCount },
+      })
+    );
   }
 }
