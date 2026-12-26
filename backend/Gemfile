@@ -33,6 +33,9 @@ gem "jwt"
 # HTTP client for fetching Google JWKS certs
 gem "faraday"
 
+# Web Push (VAPID) notifications for Android Chrome PWA
+gem "web-push"
+
 group :development, :test do
   gem "rspec-rails"
   gem "factory_bot_rails"

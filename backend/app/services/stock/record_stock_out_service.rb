@@ -23,6 +23,7 @@ module Stock
       note = @params[:note].to_s.strip.presence
 
       transaction = nil
+      hit_zero = false
       ActiveRecord::Base.transaction do
         @item.with_lock do
           raise Errors::ValidationError, "ไม่สามารถตัดสต็อกของที่เก็บถาวรได้" if @item.archived?
@@ -31,8 +32,10 @@ module Stock
             raise Errors::ValidationError.new("สต็อกหมดแล้ว", code: "out_of_stock")
           end
 
+          previous_stock = @item.current_stock
           consumed = [ input_qty, BigDecimal(@item.current_stock.to_s) ].min.round(2)
           new_stock = (@item.current_stock - consumed).round(2)
+          hit_zero = previous_stock.positive? && new_stock.zero?
 
           @item.update!(current_stock: new_stock)
           transaction = @item.stock_transactions.create!(
@@ -49,8 +52,11 @@ module Stock
             note: note,
             occurred_at: occurred_at
           )
+          Alerts::SyncLowStockTaskService.call(@item)
         end
       end
+
+      Notifications::SendZeroStockAlertService.call(item: @item.reload) if hit_zero
 
       { item: @item.reload, transaction: transaction }
     end

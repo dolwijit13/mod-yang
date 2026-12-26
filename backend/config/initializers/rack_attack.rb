@@ -13,6 +13,11 @@ class Rack::Attack
     req.ip if req.post? && req.path == "/api/v1/auth/google"
   end
 
+  # Throttle push test endpoint: 5 requests/minute per IP
+  throttle("push_test/ip", limit: 5, period: 1.minute) do |req|
+    req.ip if req.post? && req.path == "/api/v1/push/test"
+  end
+
   self.throttled_responder = lambda do |request|
     match_data = request.env["rack.attack.match_data"] || {}
     now = match_data[:epoch_time] || Time.now.to_i
