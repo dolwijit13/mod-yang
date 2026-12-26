@@ -4,6 +4,9 @@ export interface CategorySpendRow {
   amount: number;
   percent: number;
   tx_count: number;
+  usage_amount: number;
+  usage_percent: number;
+  out_tx_count: number;
 }
 
 export interface TopItemRow {
@@ -14,6 +17,16 @@ export interface TopItemRow {
   total_qty: number;
   avg_unit_price: number | null;
   purchase_count: number;
+}
+
+export interface TopUsageItemRow {
+  item_id: number;
+  item_name: string;
+  base_unit: string;
+  usage_cost: number;
+  total_qty_out: number;
+  out_tx_count: number;
+  reference_unit_price: number | null;
 }
 
 export interface MonthlySummaryResponse {
@@ -27,8 +40,14 @@ export interface MonthlySummaryResponse {
   mom_delta: number;
   mom_percent: number | null;
   out_tx_count: number;
+  total_usage_cost: number;
+  previous_month_usage_cost: number;
+  usage_mom_delta: number;
+  usage_mom_percent: number | null;
+  unpriced_out_tx_count: number;
   by_category: CategorySpendRow[];
   top_items: TopItemRow[];
+  top_usage_items: TopUsageItemRow[];
 }
 
 export interface TrendMonthPoint {
@@ -36,6 +55,9 @@ export interface TrendMonthPoint {
   total_spend: number;
   excluded_na_count: number;
   purchase_count: number;
+  estimated_usage_cost?: number | null;
+  out_tx_count?: number;
+  unpriced_out_tx_count?: number;
 }
 
 export interface SpendingTrendsResponse {

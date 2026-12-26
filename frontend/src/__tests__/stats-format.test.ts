@@ -25,6 +25,7 @@ describe("stats-format helpers", () => {
     expect(formatMomPercent(25)).toBe("+25%");
     expect(formatMomPercent(-12.5)).toBe("-12.5%");
     expect(computeBarHeights([0, 50, 100], 100)).toEqual([0, 50, 100]);
+    expect(computeBarHeights([0, 50, 100], 100, 200)).toEqual([0, 25, 50]);
     expect(computeBarHeights([0, 0, 0], 100)).toEqual([0, 0, 0]);
   });
 

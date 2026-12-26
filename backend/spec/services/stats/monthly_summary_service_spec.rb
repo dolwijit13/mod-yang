@@ -68,6 +68,44 @@ RSpec.describe Stats::MonthlySummaryService do
     expect(nov[:total_spend]).to eq(200.0)
   end
 
+  it "computes estimated monthly usage cost, usage MoM, category usage, and top_usage_items with prior price fallback" do
+    bath = create(:category, user: user, name: "ห้องน้ำ")
+    soap = create(:item, user: user, category: bath, name: "สบู่", base_unit: "ก้อน")
+    gift = create(:item, user: user, category: bath, name: "ของขวัญ", base_unit: "ชิ้น")
+
+    # Purchased in Nov at 25/unit; NO purchase in Dec
+    create(:stock_transaction,
+      user: user, item: soap, tx_type: "in", price_status: "known",
+      input_qty: 4, base_qty_delta: 4, total_price: 100, unit_price: 25,
+      occurred_at: Time.utc(2026, 11, 10, 5, 0, 0))
+    create(:stock_transaction,
+      user: user, item: soap, tx_type: "out", price_status: "not_applicable",
+      input_qty: 2, base_qty_delta: -2, total_price: nil, unit_price: nil,
+      occurred_at: Time.utc(2026, 11, 20, 5, 0, 0))
+
+    # Dec: consumed 3 soap (3 * 25 = 75) and 1 unpriced gift
+    create(:stock_transaction,
+      user: user, item: soap, tx_type: "out", price_status: "not_applicable",
+      input_qty: 3, base_qty_delta: -3, total_price: nil, unit_price: nil,
+      occurred_at: Time.utc(2026, 12, 5, 5, 0, 0))
+    create(:stock_transaction,
+      user: user, item: gift, tx_type: "out", price_status: "not_applicable",
+      input_qty: 1, base_qty_delta: -1, total_price: nil, unit_price: nil,
+      occurred_at: Time.utc(2026, 12, 6, 5, 0, 0))
+
+    dec = described_class.call(user: user, month: "2026-12")
+    expect(dec[:total_spend]).to eq(0.0)
+    expect(dec[:total_usage_cost]).to eq(75.0)
+    expect(dec[:previous_month_usage_cost]).to eq(50.0)
+    expect(dec[:usage_mom_delta]).to eq(25.0)
+    expect(dec[:usage_mom_percent]).to eq(50.0)
+    expect(dec[:unpriced_out_tx_count]).to eq(1)
+    expect(dec[:by_category].first[:usage_amount]).to eq(75.0)
+    expect(dec[:by_category].first[:usage_percent]).to eq(100.0)
+    expect(dec[:top_usage_items].first[:item_name]).to eq("สบู่")
+    expect(dec[:top_usage_items].first[:usage_cost]).to eq(75.0)
+  end
+
   it "rejects malformed month strings" do
     expect {
       described_class.call(user: user, month: "2026-13")

@@ -36,8 +36,14 @@ export default async function StatsPage({ searchParams }: StatsPageProps) {
     mom_delta: 0,
     mom_percent: null,
     out_tx_count: 0,
+    total_usage_cost: 0,
+    previous_month_usage_cost: 0,
+    usage_mom_delta: 0,
+    usage_mom_percent: null,
+    unpriced_out_tx_count: 0,
     by_category: [],
     top_items: [],
+    top_usage_items: [],
   };
   let trends: SpendingTrendsResponse = { timezone: "Asia/Bangkok", months: [] };
   let insights: InsightsResponse = {

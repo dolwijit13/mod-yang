@@ -31,7 +31,7 @@ module Stats
         .order(occurred_at: :desc, id: :desc)
         .to_a
 
-      trends_data = build_trends(base_scope, tz)
+      trends_data = build_trends(base_scope, all_known_in_txs, tz)
       month_summary = build_month_summary(base_scope, all_known_in_txs, month_str, month_start_local, month_end_local)
       averages = build_averages(base_scope, all_known_in_txs, trends_data, tz)
       burn_rate = build_burn_rate(base_scope, averages[:latest_unit_price] || averages[:overall_avg_unit_price])
@@ -149,7 +149,7 @@ module Stats
       (total_qty_out * reference_unit_price).round(2)
     end
 
-    def build_trends(base_scope, tz)
+    def build_trends(base_scope, all_known_in_txs, tz)
       local_now = @now.in_time_zone(tz)
       current_month_start = tz.local(local_now.year, local_now.month, 1, 0, 0, 0)
       earliest_start = current_month_start - (@months - 1).months
@@ -194,12 +194,16 @@ module Stats
         bucket = buckets[key]
         total_spend = bucket[:total_spend].round(2)
         known_qty_in = bucket[:known_qty_in].round(2)
+        total_qty_out = bucket[:total_qty_out].round(2)
+        avg_unit_price = known_qty_in.positive? ? (total_spend / known_qty_in).round(2) : nil
+        ref_price, = resolve_reference_price(avg_unit_price, all_known_in_txs, month_start.next_month.utc)
         {
           month: key,
           total_spend: total_spend,
           total_qty_in: bucket[:total_qty_in].round(2),
-          total_qty_out: bucket[:total_qty_out].round(2),
-          avg_unit_price: known_qty_in.positive? ? (total_spend / known_qty_in).round(2) : nil,
+          total_qty_out: total_qty_out,
+          avg_unit_price: avg_unit_price,
+          estimated_usage_cost: compute_estimated_usage_cost(total_qty_out, ref_price),
           excluded_na_count: bucket[:excluded_na_count],
           purchase_count: bucket[:purchase_count]
         }
