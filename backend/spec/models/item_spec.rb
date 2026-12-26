@@ -27,4 +27,10 @@ RSpec.describe Item, type: :model do
     expect(build(:item, current_stock: 2, min_stock: 2).stock_status).to eq("low")
     expect(build(:item, current_stock: 3, min_stock: 2).stock_status).to eq("ok")
   end
+
+  it "rejects case-insensitive duplicate names per user" do
+    user = create(:user)
+    create(:item, user: user, name: "Fineline")
+    expect(build(:item, user: user, name: "  fineline ")).not_to be_valid
+  end
 end

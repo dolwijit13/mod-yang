@@ -12,12 +12,20 @@ Rails.application.routes.draw do
       resources :categories, only: %i[index create update destroy]
 
       resources :items, only: %i[index show create update destroy] do
+        collection do
+          get :suggest
+        end
+
         member do
           post :stock_in
           post :stock_out
           post :adjust
         end
+
+        resources :brands, only: %i[index], controller: "item_brands"
       end
+
+      get "item_brands/:id/variants", to: "item_variants#index"
 
       resources :stock_transactions, only: %i[index] do
         member do

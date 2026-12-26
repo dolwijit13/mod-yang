@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import { SearchableCombobox } from "@/components/ui/SearchableCombobox";
 import { apiFetch } from "@/lib/client-api";
+import type { ComboboxOption, ComboboxValue } from "@/lib/combobox";
 import {
   computeRestockPreview,
   formatBaht,
@@ -10,6 +12,8 @@ import {
 } from "@/lib/stock-format";
 import type {
   Item,
+  ItemBrand,
+  ItemVariant,
   StockInPriceStatus,
   StockMutationResponse,
 } from "@/lib/types";
@@ -29,6 +33,8 @@ export function StockInSheet({
 
   const [usePack, setUsePack] = useState(hasPack);
   const [qty, setQty] = useState("1");
+  const [brand, setBrand] = useState<ComboboxValue>({ id: null, label: "" });
+  const [variant, setVariant] = useState<ComboboxValue>({ id: null, label: "" });
   const [priceStatus, setPriceStatus] = useState<StockInPriceStatus>("known");
   const [totalPrice, setTotalPrice] = useState("");
   const [occurredDate, setOccurredDate] = useState(toLocalDateInputValue());
@@ -36,13 +42,51 @@ export function StockInSheet({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const fetchBrands = useCallback(
+    async (query: string): Promise<ComboboxOption[]> => {
+      const params = new URLSearchParams();
+      if (query.trim()) params.set("q", query.trim());
+      const res = await apiFetch(
+        `/api/v1/items/${item.id}/brands${params.toString() ? `?${params.toString()}` : ""}`
+      );
+      if (!res.ok) return [];
+      const data = (await res.json()) as { brands: ItemBrand[] };
+      return data.brands.map((b) => ({ id: b.id, label: b.name }));
+    },
+    [item.id]
+  );
+
+  const fetchVariants = useCallback(
+    async (query: string): Promise<ComboboxOption[]> => {
+      if (brand.id === null) return [];
+      const params = new URLSearchParams();
+      if (query.trim()) params.set("q", query.trim());
+      const res = await apiFetch(
+        `/api/v1/item_brands/${brand.id}/variants${params.toString() ? `?${params.toString()}` : ""}`
+      );
+      if (!res.ok) return [];
+      const data = (await res.json()) as { variants: ItemVariant[] };
+      return data.variants.map((v) => ({ id: v.id, label: v.name }));
+    },
+    [brand.id]
+  );
+
   const multiplier = usePack && hasPack ? item.default_pack_size! : 1;
   const activeUnit = usePack && hasPack ? item.default_pack_unit! : item.base_unit;
   const preview = computeRestockPreview(Number(qty), multiplier, priceStatus, totalPrice);
+  const hasBrandText = brand.label.trim().length > 0;
 
   function stepQty(delta: number) {
     const next = Math.max(1, (Number(qty) || 0) + delta);
     setQty(String(next));
+  }
+
+  function handleBrandChange(next: ComboboxValue) {
+    const changed = next.id !== brand.id || next.label !== brand.label;
+    setBrand(next);
+    if (changed) {
+      setVariant({ id: null, label: "" });
+    }
   }
 
   async function handleSubmit(event: React.FormEvent) {
@@ -57,6 +101,20 @@ export function StockInSheet({
       note: note.trim() || null,
       occurred_at: occurredDate ? `${occurredDate}T12:00:00+07:00` : undefined,
     };
+
+    if (brand.id !== null) {
+      payload.brand_id = brand.id;
+    } else if (brand.label.trim()) {
+      payload.brand_name = brand.label.trim();
+    }
+
+    if (hasBrandText) {
+      if (variant.id !== null) {
+        payload.variant_id = variant.id;
+      } else if (variant.label.trim()) {
+        payload.variant_name = variant.label.trim();
+      }
+    }
 
     if (priceStatus === "known") {
       payload.total_price = Number(totalPrice);
@@ -113,6 +171,31 @@ export function StockInSheet({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--bg)]/60 p-3">
+            <SearchableCombobox
+              label="ยี่ห้อ (ไม่บังคับ)"
+              placeholder="ค้นหาหรือเพิ่มยี่ห้อ เช่น Fineline, Attack"
+              value={brand}
+              onChange={handleBrandChange}
+              fetchOptions={fetchBrands}
+              maxLength={80}
+              createPrefix="เพิ่มยี่ห้อ"
+              emptyText="ยังไม่มียี่ห้อที่บันทึกสำหรับของชิ้นนี้"
+            />
+            <SearchableCombobox
+              label="ชนิด / กลิ่น (ไม่บังคับ)"
+              placeholder="ค้นหาหรือเพิ่มกลิ่น/สูตร เช่น สีชมพู, ซากุระ"
+              value={variant}
+              onChange={setVariant}
+              fetchOptions={brand.id !== null ? fetchVariants : undefined}
+              maxLength={80}
+              disabled={!hasBrandText}
+              disabledHint="เลือกหรือพิมพ์ยี่ห้อก่อน"
+              createPrefix="เพิ่มชนิด/กลิ่น"
+              emptyText="ยังไม่มีชนิด/กลิ่นที่บันทึกสำหรับยี่ห้อนี้"
+            />
+          </div>
+
           {hasPack && (
             <div className="grid grid-cols-2 gap-2">
               <button

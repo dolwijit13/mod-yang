@@ -69,7 +69,9 @@ export function ItemCard({
         </div>
 
         <p className="mt-0.5 text-[11px] text-[var(--muted)]">
-          เตือนเมื่อเหลือ ≤ {formatQuantity(item.min_stock)} {item.base_unit}
+          {item.min_stock <= 0
+            ? "เตือนตอนหมด (0)"
+            : `เริ่มเตือนเมื่อเหลือ ≤ ${formatQuantity(item.min_stock)} ${item.base_unit}`}
           {item.default_pack_unit && item.default_pack_size
             ? ` · 1 ${item.default_pack_unit} = ${formatQuantity(item.default_pack_size)} ${item.base_unit}`
             : ""}

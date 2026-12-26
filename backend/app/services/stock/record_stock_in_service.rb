@@ -38,11 +38,21 @@ module Stock
           raise Errors::ValidationError, "จำนวนที่แปลงแล้วต้องมากกว่า 0" unless base_qty_delta.positive?
 
           total_price, unit_price = resolve_prices!(price_status, base_qty_delta)
+          brand, variant = ResolveBrandVariantService.call(
+            item: @item,
+            user: @user,
+            brand_id: @params[:brand_id],
+            brand_name: @params[:brand_name],
+            variant_id: @params[:variant_id],
+            variant_name: @params[:variant_name]
+          )
           new_stock = (@item.current_stock + base_qty_delta).round(2)
 
           @item.update!(current_stock: new_stock)
           transaction = @item.stock_transactions.create!(
             user: @user,
+            item_brand: brand,
+            item_variant: variant,
             tx_type: "in",
             input_qty: input_qty,
             input_unit: input_unit,

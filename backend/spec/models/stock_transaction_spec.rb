@@ -10,4 +10,14 @@ RSpec.describe StockTransaction, type: :model do
     expect(build(:stock_transaction, price_status: "free", total_price: 0, unit_price: 0)).to be_valid
     expect(build(:stock_transaction, price_status: "free", total_price: 5, unit_price: 5)).not_to be_valid
   end
+
+  it "enforces brand and variant consistency" do
+    user = create(:user)
+    item = create(:item, user: user)
+    brand = create(:item_brand, user: user, item: item)
+    variant = create(:item_variant, user: user, item_brand: brand)
+
+    expect(build(:stock_transaction, user: user, item: item, item_brand: nil, item_variant: variant)).not_to be_valid
+    expect(build(:stock_transaction, user: user, item: item, item_brand: brand, item_variant: variant)).to be_valid
+  end
 end

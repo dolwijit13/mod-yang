@@ -4,7 +4,7 @@ module Api
   module V1
     class StockTransactionsController < ApplicationController
       def index
-        scope = current_user.stock_transactions.includes(:item)
+        scope = current_user.stock_transactions.includes(:item, :item_brand, :item_variant)
         scope = scope.where(item_id: params[:item_id].to_i) if params[:item_id].present?
         if params[:tx_type].present? && StockTransaction::TX_TYPES.include?(params[:tx_type].to_s)
           scope = scope.where(tx_type: params[:tx_type].to_s)

@@ -38,9 +38,33 @@ module Api
         }, status: :ok
       end
 
+      def suggest
+        query = params[:q].to_s.strip
+        scope = current_user.items.includes(:category)
+
+        if query.present?
+          safe_q = ActiveRecord::Base.sanitize_sql_like(query)
+          scope = scope
+            .where("items.name ILIKE ?", "%#{safe_q}%")
+            .order(
+              Arel.sql("CASE WHEN items.archived_at IS NULL THEN 0 ELSE 1 END"),
+              Arel.sql(ActiveRecord::Base.sanitize_sql_array([ "CASE WHEN items.name ILIKE ? THEN 0 ELSE 1 END", "#{safe_q}%" ])),
+              Arel.sql("LOWER(items.name) ASC")
+            )
+        else
+          scope = scope.order(
+            Arel.sql("CASE WHEN items.archived_at IS NULL THEN 0 ELSE 1 END"),
+            Arel.sql("items.updated_at DESC"),
+            Arel.sql("LOWER(items.name) ASC")
+          )
+        end
+
+        render json: { items: scope.limit(15).map(&:as_json_payload) }, status: :ok
+      end
+
       def show
         latest_active_id = @item.stock_transactions.active.order(id: :desc).limit(1).pick(:id)
-        txs = @item.stock_transactions.includes(:item).recent.limit(30).map do |tx|
+        txs = @item.stock_transactions.includes(:item, :item_brand, :item_variant).recent.limit(30).map do |tx|
           tx.as_json_payload(undoable: tx.id == latest_active_id)
         end
 
@@ -142,11 +166,18 @@ module Api
       def opening_stock_params
         return {} unless params[:item].is_a?(ActionController::Parameters)
 
-        params[:item].permit(:initial_stock, :price_status, :total_price, :note)
+        params[:item].permit(
+          :initial_stock, :price_status, :total_price, :note,
+          :brand_id, :brand_name, :variant_id, :variant_name
+        )
       end
 
       def stock_in_params
-        params.permit(:input_qty, :use_pack, :input_unit, :unit_multiplier, :price_status, :total_price, :note, :occurred_at)
+        params.permit(
+          :input_qty, :use_pack, :input_unit, :unit_multiplier,
+          :price_status, :total_price, :note, :occurred_at,
+          :brand_id, :brand_name, :variant_id, :variant_name
+        )
       end
 
       def stock_out_params

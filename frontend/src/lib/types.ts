@@ -10,6 +10,18 @@ export interface Category {
   items_count?: number;
 }
 
+export interface ItemBrand {
+  id: number;
+  item_id: number;
+  name: string;
+}
+
+export interface ItemVariant {
+  id: number;
+  item_brand_id: number;
+  name: string;
+}
+
 export interface Item {
   id: number;
   category_id: number | null;
@@ -42,6 +54,10 @@ export interface StockTransaction {
   item_id: number;
   item_name: string;
   base_unit: string;
+  item_brand_id: number | null;
+  brand_name: string | null;
+  item_variant_id: number | null;
+  variant_name: string | null;
   tx_type: TxType;
   input_qty: number;
   input_unit: string;

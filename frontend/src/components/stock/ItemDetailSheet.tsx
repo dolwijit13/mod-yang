@@ -233,8 +233,10 @@ export function ItemDetailSheet({
               {currentItem.name}
             </h2>
             <p className="mt-0.5 text-xs text-[var(--muted)]">
-              {currentItem.category_name || "ไม่ระบุหมวด"} · เตือนเมื่อ ≤{" "}
-              {formatQuantity(currentItem.min_stock)} {currentItem.base_unit}
+              {currentItem.category_name || "ไม่ระบุหมวด"} ·{" "}
+              {currentItem.min_stock <= 0
+                ? "เตือนตอนหมด (0)"
+                : `เริ่มเตือนเมื่อเหลือ ≤ ${formatQuantity(currentItem.min_stock)} ${currentItem.base_unit}`}
             </p>
           </div>
           <button
@@ -456,6 +458,12 @@ export function ItemDetailSheet({
                         {tx.unit_multiplier > 1 && (
                           <span className="text-[var(--muted)]">
                             ({formatQuantity(tx.input_qty)} {tx.input_unit})
+                          </span>
+                        )}
+                        {tx.brand_name && (
+                          <span className="rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ink)]">
+                            {tx.brand_name}
+                            {tx.variant_name ? ` · ${tx.variant_name}` : ""}
                           </span>
                         )}
                         {priceLabel && (

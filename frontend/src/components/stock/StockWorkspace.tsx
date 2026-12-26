@@ -308,6 +308,19 @@ export function StockWorkspace({
               message: editingItem ? `แก้ไข ${saved.name} แล้ว` : `เพิ่ม ${saved.name} แล้ว`,
             });
           }}
+          onRestockedExisting={(result) => {
+            setShowForm(false);
+            setEditingItem(null);
+            if (detailItem && detailItem.id === result.item.id) {
+              setDetailItem(result.item);
+            }
+            void fetchItems(filter, search);
+            void refreshCategories();
+            showSnackbar({
+              message: `เติม ${result.item.name} +${result.transaction.base_qty_delta} ${result.item.base_unit}`,
+              undoTxId: result.transaction.id,
+            });
+          }}
         />
       )}
 

@@ -31,8 +31,8 @@
 
 | ID | Phase | Feature | Detail & Acceptance Criteria |
 | :--- | :--- | :--- | :--- |
-| **RQ_01** | Phase 1 (MVP) | **Item Catalog & Stock Settings** | เพิ่ม/แก้ไข/Archive ของใช้ได้ กำหนด `name`, `category`, `base_unit` (เช่น ชิ้น, ม้วน, ขวด), optional `default_pack_unit` & `default_pack_size` (เช่น 1 แพ็ค = 6 ม้วน), `current_stock`, `min_stock` threshold (0 = เตือนเมื่อหมด), และ `notes` |
-| **RQ_02** | Phase 1 (MVP) | **Stock-In / Purchase Ledger** | บันทึกการซื้อเข้า: `occurred_at`, `input_qty`, `input_unit` (แปลงเป็น `base_qty` อัตโนมัติ), `price_status` (`known` \| `unknown` (`N/A`) \| `free` (`0฿`)), `total_price` (nullable), คำนวณ `unit_price` อัตโนมัติ, `note`; เมื่อเติมแล้ว `current_stock > min_stock` ระบบปิด `pending` checklist task ให้อัตโนมัติ |
+| **RQ_01** | Phase 1 (MVP) | **Item Catalog & Stock Settings** | เพิ่ม/แก้ไข/Archive ของใช้ได้ (**Unique ชื่อของใช้ต่อ user — Pooled Stock**), กำหนด `name`, `category`, `base_unit`, optional `default_pack_unit` & `default_pack_size`, `min_stock` (**เริ่มเตือนเมื่อเหลือ ≤ X**, 0 = เตือนตอนหมดเท่านั้น), `notes`; รองรับ **Cascading Searchable Catalog 3 ชั้น**: `Item` → `Brand` (ยี่ห้อ) → `Variant` (ชนิด/กลิ่น, optional แต่ต้องเลือกยี่ห้อก่อน) |
+| **RQ_02** | Phase 1 (MVP) | **Stock-In / Purchase Ledger** | บันทึกการซื้อเข้า: optional `brand`/`variant` (ผูกหรือสร้างอัตโนมัติใน DB), `occurred_at`, `input_qty`, `input_unit` (แปลงเป็น `base_qty` อัตโนมัติ), `price_status` (`known` \| `unknown` (`N/A`) \| `free` (`0฿`)), `total_price` (nullable), คำนวณ `unit_price` อัตโนมัติ, `note`; เมื่อเติมแล้ว `current_stock > min_stock` ระบบปิด `pending` checklist task ให้อัตโนมัติ |
 | **RQ_03** | Phase 1 (MVP) | **Stock-Out / Consumption** | ปุ่ม **One-Tap `-1`** บนหน้า Stock พร้อม Snackbar **Undo 5 วินาที** และ Drawer เสริมสำหรับตัดจำนวน > 1 / ระบุวันที่ / ใส่ Note; จำกัด `current_stock` ขั้นต่ำที่ `0` (ห้ามติดลบ); เมื่อ `current_stock <= min_stock` ระบบสร้างหรือคงสถานะ `pending` task ใน Checklist |
 | **RQ_04** | Phase 1 (MVP) | **Stock Adjustment** | บันทึก `ADJUST` transaction เพื่อปรับยอดสต็อกให้ตรงกับของจริงในบ้าน (เช่น นับสต็อกปลายเดือน) โดย **ไม่นำไปคิดรวมในยอดซื้อรายเดือน (Monthly Spend)** |
 | **RQ_05** | Phase 1 (MVP) | **Actionable Checklist & Daily Re-notify Push** | รวมรายการ `pending` task ทั้งหมดไว้ที่หน้า `/checklist`; Action ต่อรายการ: **Restock & Check off** ใน flow เดียว, **Snooze** (1 / 3 / 7 วัน), หรือ **Dismiss**; Daily Cron ส่ง **1 Grouped Web Push** ต่อวันถ้ามี task ค้าง และเตือนซ้ำวันถัดไปเรื่อยๆ พร้อมเพิ่ม `notify_count` จนกว่าจะถูกเคลียร์ (รองรับ toggle แจ้งเตือนทันทีเมื่อของเหลือ `0`) |
@@ -195,7 +195,11 @@ erDiagram
     USERS ||--o{ CUSTOM_REMINDERS : schedules
 
     CATEGORIES ||--o{ ITEMS : groups
+    ITEMS ||--o{ ITEM_BRANDS : has
+    ITEM_BRANDS ||--o{ ITEM_VARIANTS : has
     ITEMS ||--o{ STOCK_TRANSACTIONS : tracks
+    ITEM_BRANDS ||--o{ STOCK_TRANSACTIONS : tags
+    ITEM_VARIANTS ||--o{ STOCK_TRANSACTIONS : tags
     ITEMS ||--o{ ALERT_TASKS : triggers
     CUSTOM_REMINDERS ||--o{ ALERT_TASKS : spawns
     PUSH_SUBSCRIPTIONS ||--o{ NOTIFICATION_LOGS : targets
@@ -208,8 +212,10 @@ erDiagram
 | **`users`** | `id`, `email` (unique), `google_sub` (unique, not null), `name` (null), `avatar_url` (null), `timezone` (default `'Asia/Bangkok'`), `daily_notify_time` (default `'09:00'`), `notify_on_zero` (bool, default `false`), `created_at` | Owner account only; ใช้ Google Login (`google_sub` เป็น immutable identity key, ไม่เก็บ password) |
 | **`sessions`** | `id`, `user_id` (FK), `token_digest` (unique), `expires_at`, `absolute_expires_at`, `last_used_at`, `user_agent`, `created_at` | เก็บเฉพาะ SHA-256 digest ของ CSPRNG token; sliding 30 วัน / max 90 วัน |
 | **`categories`** | `id`, `user_id` (FK), `name`, `sort_order`, `created_at` | Unique index `(user_id, lower(name))` |
-| **`items`** | `id`, `user_id` (FK), `category_id` (FK), `name`, `base_unit`, `default_pack_unit` (null), `default_pack_size` (decimal, null), `current_stock` (decimal(10,2)), `min_stock` (decimal(10,2)), `notes`, `archived_at` (null) | `CHECK (current_stock >= 0)`, `CHECK (min_stock >= 0)`, `CHECK (default_pack_size IS NULL OR default_pack_size > 0)` |
-| **`stock_transactions`** | `id`, `user_id` (FK), `item_id` (FK), `tx_type` (`in` \| `out` \| `adjust`), `input_qty` (decimal), `input_unit`, `base_qty_delta` (decimal), `stock_after` (decimal), `price_status` (`known` \| `unknown` \| `free` \| `not_applicable`), `total_price` (decimal, null), `unit_price` (decimal, null), `note`, `occurred_at` (timestamptz), `undone_at` (null) | Append-only ledger; `total_price` ต้องเป็น `NULL` เมื่อ `price_status = 'unknown'` (`N/A`); Index `(user_id, tx_type, occurred_at)` |
+| **`items`** | `id`, `user_id` (FK), `category_id` (FK), `name`, `base_unit`, `default_pack_unit` (null), `default_pack_size` (decimal, null), `current_stock` (decimal(10,2)), `min_stock` (decimal(10,2)), `notes`, `archived_at` (null) | Unique `(user_id, LOWER(name))`; Pooled stock per item; `CHECK (current_stock >= 0)`, `CHECK (min_stock >= 0)`, `CHECK (default_pack_size IS NULL OR default_pack_size > 0)` |
+| **`item_brands`** | `id`, `user_id` (FK), `item_id` (FK), `name`, `created_at` | Unique `(item_id, LOWER(name))`; ยี่ห้อผูกเฉพาะใต้ `item` นั้นๆ |
+| **`item_variants`** | `id`, `user_id` (FK), `item_brand_id` (FK), `name`, `created_at` | Unique `(item_brand_id, LOWER(name))`; ชนิด/กลิ่นผูกเฉพาะใต้ `brand` นั้นๆ |
+| **`stock_transactions`** | `id`, `user_id` (FK), `item_id` (FK), `item_brand_id` (FK, null), `item_variant_id` (FK, null), `tx_type` (`in` \| `out` \| `adjust`), `input_qty` (decimal), `input_unit`, `base_qty_delta` (decimal), `stock_after` (decimal), `price_status` (`known` \| `unknown` \| `free` \| `not_applicable`), `total_price` (decimal, null), `unit_price` (decimal, null), `note`, `occurred_at` (timestamptz), `undone_at` (null) | Append-only ledger; `CHECK (item_variant_id IS NULL OR item_brand_id IS NOT NULL)`; `total_price` ต้องเป็น `NULL` เมื่อ `price_status = 'unknown'` (`N/A`); Index `(user_id, tx_type, occurred_at)` |
 | **`alert_tasks`** | `id`, `user_id` (FK), `source_type` (`low_stock` \| `custom_reminder`), `source_id`, `title`, `status` (`pending` \| `completed` \| `dismissed`), `snoozed_until` (date, null), `notify_count` (int, default `0`), `last_notified_on` (date, null), `resolved_at` (null), `created_at` | **Partial unique index** `(user_id, source_type, source_id) WHERE status = 'pending'` กันสร้าง task ซ้ำจาก Race Condition |
 | **`push_subscriptions`** | `id`, `user_id` (FK), `endpoint` (unique), `p256dh_key`, `auth_key`, `device_label`, `last_seen_at`, `created_at` | ลบอัตโนมัติเมื่อ Push Service ตอบกลับ `404` หรือ `410 Gone` |
 | **`notification_logs`** | `id`, `user_id` (FK), `push_subscription_id` (FK, null), `dispatch_date` (date), `task_count` (int), `status` (`sent` \| `failed` \| `skipped`), `error_code` (null), `sent_at` | ใช้ทำ **Idempotency check** ไม่ให้ส่ง Daily Push ซ้ำใน `dispatch_date` เดียวกัน (ตาม timezone ของ user) |
@@ -234,6 +240,9 @@ erDiagram
 | | `POST` | `/api/v1/categories` | สร้างหมวดหมู่ใหม่ | Session + CSRF |
 | | `PATCH` / `DELETE` | `/api/v1/categories/:id` | แก้ไข / ลบหมวดหมู่ | Session + CSRF |
 | **Items** | `GET` | `/api/v1/items` | รายการของใช้ (`?category_id=`, `?low_stock=`, `?q=`, `?archived=`) | Session |
+| | `GET` | `/api/v1/items/suggest` | Searchable dropdown ค้นหาชื่อของใช้เดิม (`?q=`) | Session |
+| | `GET` | `/api/v1/items/:id/brands` | ค้นหายี่ห้อเฉพาะใต้ของใช้ที่เลือก (`?q=`) | Session |
+| | `GET` | `/api/v1/item_brands/:id/variants` | ค้นหาชนิด/กลิ่นเฉพาะใต้ยี่ห้อที่เลือก (`?q=`) | Session |
 | | `GET` | `/api/v1/items/:id` | รายละเอียดของใช้ + recent transactions | Session |
 | | `POST` | `/api/v1/items` | เพิ่มของใช้ใหม่ | Session + CSRF |
 | | `PATCH` / `DELETE` | `/api/v1/items/:id` | แก้ไข / Archive ของใช้ | Session + CSRF |

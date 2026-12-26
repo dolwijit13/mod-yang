@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_26_160003) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_161003) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -23,6 +23,30 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_160003) do
     t.index "user_id, lower((name)::text)", name: "index_categories_on_user_id_and_lower_name", unique: true
     t.index ["user_id", "sort_order"], name: "index_categories_on_user_id_and_sort_order"
     t.index ["user_id"], name: "index_categories_on_user_id"
+  end
+
+  create_table "item_brands", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "item_id", null: false
+    t.string "name", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "item_id, lower((name)::text)", name: "index_item_brands_on_item_id_and_lower_name", unique: true
+    t.index ["item_id"], name: "index_item_brands_on_item_id"
+    t.index ["user_id", "item_id"], name: "index_item_brands_on_user_id_and_item_id"
+    t.index ["user_id"], name: "index_item_brands_on_user_id"
+  end
+
+  create_table "item_variants", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "item_brand_id", null: false
+    t.string "name", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "item_brand_id, lower((name)::text)", name: "index_item_variants_on_item_brand_id_and_lower_name", unique: true
+    t.index ["item_brand_id"], name: "index_item_variants_on_item_brand_id"
+    t.index ["user_id", "item_brand_id"], name: "index_item_variants_on_user_id_and_item_brand_id"
+    t.index ["user_id"], name: "index_item_variants_on_user_id"
   end
 
   create_table "items", force: :cascade do |t|
@@ -38,6 +62,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_160003) do
     t.datetime "archived_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.index "user_id, lower((name)::text)", name: "index_items_on_user_id_and_lower_name", unique: true
     t.index ["category_id"], name: "index_items_on_category_id"
     t.index ["user_id", "archived_at"], name: "index_items_on_user_id_and_archived_at"
     t.index ["user_id", "category_id"], name: "index_items_on_user_id_and_category_id"
@@ -79,16 +104,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_160003) do
     t.datetime "undone_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "item_brand_id"
+    t.bigint "item_variant_id"
+    t.index ["item_brand_id"], name: "index_stock_transactions_on_item_brand_id"
     t.index ["item_id", "occurred_at"], name: "index_stock_transactions_on_item_id_and_occurred_at"
     t.index ["item_id"], name: "index_stock_transactions_on_item_id"
+    t.index ["item_variant_id"], name: "index_stock_transactions_on_item_variant_id"
     t.index ["user_id", "tx_type", "occurred_at"], name: "idx_on_user_id_tx_type_occurred_at_25d9ccd895"
     t.index ["user_id", "undone_at"], name: "index_stock_transactions_on_user_id_and_undone_at"
     t.index ["user_id"], name: "index_stock_transactions_on_user_id"
+    t.check_constraint "item_variant_id IS NULL OR item_brand_id IS NOT NULL", name: "stock_transactions_variant_requires_brand"
     t.check_constraint "price_status::text <> 'known'::text OR total_price IS NOT NULL AND total_price >= 0::numeric", name: "stock_transactions_known_price_present"
     t.check_constraint "price_status::text <> 'unknown'::text OR total_price IS NULL AND unit_price IS NULL", name: "stock_transactions_unknown_price_null"
-    t.check_constraint "price_status::text = ANY (ARRAY['known'::character varying, 'unknown'::character varying, 'free'::character varying, 'not_applicable'::character varying]::text[])", name: "stock_transactions_price_status_valid"
+    t.check_constraint "price_status::text = ANY (ARRAY['known'::character varying::text, 'unknown'::character varying::text, 'free'::character varying::text, 'not_applicable'::character varying::text])", name: "stock_transactions_price_status_valid"
     t.check_constraint "stock_after >= 0::numeric", name: "stock_transactions_stock_after_non_negative"
-    t.check_constraint "tx_type::text = ANY (ARRAY['in'::character varying, 'out'::character varying, 'adjust'::character varying]::text[])", name: "stock_transactions_tx_type_valid"
+    t.check_constraint "tx_type::text = ANY (ARRAY['in'::character varying::text, 'out'::character varying::text, 'adjust'::character varying::text])", name: "stock_transactions_tx_type_valid"
   end
 
   create_table "users", force: :cascade do |t|
@@ -107,9 +137,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_160003) do
   end
 
   add_foreign_key "categories", "users"
+  add_foreign_key "item_brands", "items", on_delete: :cascade
+  add_foreign_key "item_brands", "users"
+  add_foreign_key "item_variants", "item_brands", on_delete: :cascade
+  add_foreign_key "item_variants", "users"
   add_foreign_key "items", "categories", on_delete: :nullify
   add_foreign_key "items", "users"
   add_foreign_key "sessions", "users"
+  add_foreign_key "stock_transactions", "item_brands", on_delete: :nullify
+  add_foreign_key "stock_transactions", "item_variants", on_delete: :nullify
   add_foreign_key "stock_transactions", "items"
   add_foreign_key "stock_transactions", "users"
 end

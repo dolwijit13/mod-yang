@@ -3,13 +3,15 @@
 class Item < ApplicationRecord
   belongs_to :user
   belongs_to :category, optional: true
+  has_many :item_brands, dependent: :destroy
   has_many :stock_transactions, dependent: :destroy
 
   normalizes :name, with: ->(value) { value.to_s.strip }
   normalizes :base_unit, with: ->(value) { value.to_s.strip }
   normalizes :default_pack_unit, with: ->(value) { value.to_s.strip.presence }
 
-  validates :name, presence: true, length: { maximum: 120 }
+  validates :name, presence: true, length: { maximum: 120 },
+    uniqueness: { scope: :user_id, case_sensitive: false }
   validates :base_unit, presence: true, length: { maximum: 30 }
   validates :default_pack_unit, length: { maximum: 30 }, allow_nil: true
   validates :current_stock, presence: true, numericality: { greater_than_or_equal_to: 0 }

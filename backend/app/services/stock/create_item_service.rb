@@ -28,8 +28,22 @@ module Stock
               input_qty: initial_qty,
               price_status: @opening_stock[:price_status].presence || "unknown",
               total_price: @opening_stock[:total_price],
-              note: @opening_stock[:note].presence || "ยอดตั้งต้น"
+              note: @opening_stock[:note].presence || "ยอดตั้งต้น",
+              brand_id: @opening_stock[:brand_id],
+              brand_name: @opening_stock[:brand_name],
+              variant_id: @opening_stock[:variant_id],
+              variant_name: @opening_stock[:variant_name]
             }
+          )
+        elsif @opening_stock[:brand_id].present? || @opening_stock[:brand_name].present? ||
+              @opening_stock[:variant_id].present? || @opening_stock[:variant_name].present?
+          ResolveBrandVariantService.call(
+            item: item,
+            user: @user,
+            brand_id: @opening_stock[:brand_id],
+            brand_name: @opening_stock[:brand_name],
+            variant_id: @opening_stock[:variant_id],
+            variant_name: @opening_stock[:variant_name]
           )
         end
       end
