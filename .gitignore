@@ -13,6 +13,7 @@ frontend/out/
 frontend/coverage/
 frontend/.vercel/
 frontend/*.tsbuildinfo
+frontend/AGENTS.md
 
 # Backend (Rails)
 backend/log/*
