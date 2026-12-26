@@ -3,6 +3,8 @@ import { applyNoStoreHeaders, backendFetch } from "@/lib/backend";
 import { clearSessionCookies, sessionCookieName } from "@/lib/cookies";
 import { validateCsrf } from "@/lib/csrf";
 
+export const maxDuration = 60;
+
 export async function POST(request: NextRequest) {
   if (!validateCsrf(request)) {
     const res = NextResponse.json(

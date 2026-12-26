@@ -36,7 +36,7 @@ RUN apt-get update -qq && \
     rm -rf /var/lib/apt/lists /var/cache/apt/archives
 
 # Install application gems
-COPY vendor/* ./vendor/
+COPY vendor ./vendor
 COPY Gemfile Gemfile.lock ./
 
 RUN bundle install && \
@@ -69,6 +69,7 @@ COPY --chown=rails:rails --from=build /rails /rails
 # Entrypoint prepares the database.
 ENTRYPOINT ["/rails/bin/docker-entrypoint"]
 
-# Start server via Thruster by default, this can be overwritten at runtime
-EXPOSE 80
-CMD ["./bin/thrust", "./bin/rails", "server"]
+# Render provides edge TLS/HTTP2 and injects PORT; run Puma directly via Rails server
+# (keeps bin/docker-entrypoint's automatic ./bin/rails db:prepare hook intact)
+EXPOSE 3001
+CMD ["./bin/rails", "server"]

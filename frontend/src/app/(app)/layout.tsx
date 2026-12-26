@@ -4,6 +4,8 @@ import { backendFetch } from "@/lib/backend";
 import { sessionCookieName } from "@/lib/cookies";
 import { requireServerUser } from "@/lib/server-auth";
 
+export const maxDuration = 60;
+
 export default async function AppLayout({
   children,
 }: {
