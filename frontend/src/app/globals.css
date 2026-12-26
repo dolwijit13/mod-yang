@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #fafaf8;
+  --surface: #ffffff;
+  --border: #e5e4df;
+  --ink: #1c1c1a;
+  --muted: #63625c;
+  --accent: #2d5a43;
+  --accent-hover: #244835;
+  --alert: #c4512d;
+  --alert-soft: #fdf2ee;
+}
+
+@theme inline {
+  --color-background: var(--bg);
+  --color-surface: var(--surface);
+  --color-border: var(--border);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-alert: var(--alert);
+}
+
+html,
+body {
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Thai", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
