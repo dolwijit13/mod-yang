@@ -8,6 +8,8 @@ import {
 } from "@/lib/cookies";
 import { generateCsrfToken } from "@/lib/csrf";
 
+export const maxDuration = 60;
+
 export async function GET(request: NextRequest) {
   const token = request.cookies.get(sessionCookieName())?.value;
   if (!token) {

@@ -3,6 +3,8 @@ import { applyNoStoreHeaders, backendFetch } from "@/lib/backend";
 import { clearSessionCookies, sessionCookieName } from "@/lib/cookies";
 import { validateCsrf } from "@/lib/csrf";
 
+export const maxDuration = 60;
+
 const MUTATING_METHODS = new Set(["POST", "PATCH", "DELETE"]);
 
 function jsonError(status: number, code: string, message: string): NextResponse {

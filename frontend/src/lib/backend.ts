@@ -36,7 +36,7 @@ export async function backendFetch(
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 15_000);
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 50_000);
 
   try {
     return await fetch(url, {

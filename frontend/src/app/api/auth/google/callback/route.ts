@@ -10,6 +10,8 @@ import { constantTimeEqual, generateCsrfToken } from "@/lib/csrf";
 import { getAppOrigin } from "@/lib/env";
 import { exchangeCodeForIdToken } from "@/lib/oauth";
 
+export const maxDuration = 60;
+
 function loginRedirect(errorCode: string): NextResponse {
   const response = NextResponse.redirect(
     `${getAppOrigin()}/login?error=${encodeURIComponent(errorCode)}`,
