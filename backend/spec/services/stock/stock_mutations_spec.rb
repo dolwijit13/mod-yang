@@ -96,7 +96,12 @@ RSpec.describe "Stock Mutation Services" do
 
   describe "TC_04: Concurrent double-tap -1 locking", use_transactional_fixtures: false do
     before do
+      NotificationLog.delete_all
+      PushSubscription.delete_all
+      AlertTask.delete_all
       StockTransaction.delete_all
+      ItemVariant.delete_all
+      ItemBrand.delete_all
       Item.delete_all
       Category.delete_all
       Session.delete_all
@@ -104,7 +109,12 @@ RSpec.describe "Stock Mutation Services" do
     end
 
     after do
+      NotificationLog.delete_all
+      PushSubscription.delete_all
+      AlertTask.delete_all
       StockTransaction.delete_all
+      ItemVariant.delete_all
+      ItemBrand.delete_all
       Item.delete_all
       Category.delete_all
       Session.delete_all

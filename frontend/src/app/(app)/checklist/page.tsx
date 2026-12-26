@@ -1,21 +1,29 @@
-export default function ChecklistPage() {
-  return (
-    <section className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight text-[var(--ink)]">
-          รายการต้องซื้อ (Checklist)
-        </h1>
-        <p className="mt-1 text-sm text-[var(--muted)]">
-          รายการของใกล้หมดและระบบเตือนซ้ำทุกเช้า (Daily Re-notify)
-        </p>
-      </div>
+import { cookies } from "next/headers";
+import { ChecklistWorkspace } from "@/components/checklist/ChecklistWorkspace";
+import { backendFetch } from "@/lib/backend";
+import { sessionCookieName } from "@/lib/cookies";
+import type { ChecklistResponse } from "@/lib/types";
 
-      <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
-        <p className="text-sm font-semibold text-[var(--ink)]">ถัดไป: Phase 1B</p>
-        <p className="mt-1 text-sm leading-relaxed text-[var(--muted)]">
-          รองรับ Restock &amp; Check off ใน flow เดียว, Snooze 1/3/7 วัน, Dismiss และ Android Web Push
-        </p>
-      </div>
-    </section>
-  );
+export default async function ChecklistPage() {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(sessionCookieName())?.value;
+
+  let initialData: ChecklistResponse = {
+    pending: [],
+    snoozed: [],
+    meta: { pending_count: 0, snoozed_count: 0, total_open: 0 },
+  };
+
+  if (token) {
+    try {
+      const res = await backendFetch("/api/v1/checklist", { token });
+      if (res.ok) {
+        initialData = (await res.json()) as ChecklistResponse;
+      }
+    } catch {
+      // Fallback to empty checklist on transient backend error
+    }
+  }
+
+  return <ChecklistWorkspace initialData={initialData} />;
 }

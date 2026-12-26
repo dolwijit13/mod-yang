@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/client-api";
+import { notifyChecklistChanged } from "@/lib/push-utils";
 import type {
   Category,
   Item,
@@ -137,6 +138,7 @@ export function StockWorkspace({
       }
 
       await fetchItems(filter, search);
+      notifyChecklistChanged();
       showSnackbar({
         message: `ตัด ${body.item.name} -1 ${body.item.base_unit}`,
         undoTxId: body.transaction.id,
@@ -161,6 +163,7 @@ export function StockWorkspace({
         return;
       }
       await fetchItems(filter, search);
+      notifyChecklistChanged();
       showSnackbar({ message: "ย้อนรายการแล้ว" });
     } catch {
       setError("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้");
@@ -304,6 +307,7 @@ export function StockWorkspace({
             }
             void fetchItems(filter, search);
             void refreshCategories();
+            notifyChecklistChanged();
             showSnackbar({
               message: editingItem ? `แก้ไข ${saved.name} แล้ว` : `เพิ่ม ${saved.name} แล้ว`,
             });
@@ -316,6 +320,7 @@ export function StockWorkspace({
             }
             void fetchItems(filter, search);
             void refreshCategories();
+            notifyChecklistChanged();
             showSnackbar({
               message: `เติม ${result.item.name} +${result.transaction.base_qty_delta} ${result.item.base_unit}`,
               undoTxId: result.transaction.id,
@@ -334,6 +339,7 @@ export function StockWorkspace({
               setDetailItem(result.item);
             }
             void fetchItems(filter, search);
+            notifyChecklistChanged();
             showSnackbar({
               message: `เติม ${result.item.name} +${result.transaction.base_qty_delta} ${result.item.base_unit}`,
               undoTxId: result.transaction.id,
@@ -354,6 +360,7 @@ export function StockWorkspace({
           onChanged={(_updated, msg) => {
             void fetchItems(filter, search);
             void refreshCategories();
+            notifyChecklistChanged();
             if (msg) showSnackbar({ message: msg });
           }}
         />

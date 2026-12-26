@@ -46,6 +46,7 @@ module Stock
             variant_name: @opening_stock[:variant_name]
           )
         end
+        Alerts::SyncLowStockTaskService.call(item.reload)
       end
 
       item.reload

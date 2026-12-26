@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { LogoutButton } from "@/components/LogoutButton";
 import { CategoryManager } from "@/components/settings/CategoryManager";
+import { NotificationSettings } from "@/components/settings/NotificationSettings";
 import { backendFetch } from "@/lib/backend";
 import { sessionCookieName } from "@/lib/cookies";
 import { requireServerUser } from "@/lib/server-auth";
@@ -57,6 +58,12 @@ export default async function SettingsPage() {
           </span>
         </div>
       </div>
+
+      <NotificationSettings
+        initialTimezone={user.timezone}
+        initialDailyNotifyTime={user.daily_notify_time}
+        initialNotifyOnZero={user.notify_on_zero}
+      />
 
       <CategoryManager initialCategories={categories} />
 

@@ -45,6 +45,7 @@ module Stock
             note: note,
             occurred_at: occurred_at
           )
+          Alerts::SyncLowStockTaskService.call(@item)
         end
       end
 

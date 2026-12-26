@@ -10,9 +10,30 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_26_161003) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_162002) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
+
+  create_table "alert_tasks", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "source_type", null: false
+    t.bigint "source_id", null: false
+    t.string "title", null: false
+    t.string "detail"
+    t.string "status", default: "pending", null: false
+    t.date "snoozed_until"
+    t.integer "notify_count", default: 0, null: false
+    t.date "last_notified_on"
+    t.datetime "resolved_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["user_id", "source_type", "source_id"], name: "index_unique_pending_alert_tasks", unique: true, where: "((status)::text = 'pending'::text)"
+    t.index ["user_id", "status", "snoozed_until"], name: "index_alert_tasks_on_user_id_and_status_and_snoozed_until"
+    t.index ["user_id"], name: "index_alert_tasks_on_user_id"
+    t.check_constraint "notify_count >= 0", name: "alert_tasks_notify_count_non_negative"
+    t.check_constraint "source_type::text = ANY (ARRAY['low_stock'::character varying, 'custom_reminder'::character varying]::text[])", name: "alert_tasks_source_type_valid"
+    t.check_constraint "status::text = ANY (ARRAY['pending'::character varying, 'completed'::character varying, 'dismissed'::character varying]::text[])", name: "alert_tasks_status_valid"
+  end
 
   create_table "categories", force: :cascade do |t|
     t.bigint "user_id", null: false
@@ -70,6 +91,38 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_161003) do
     t.check_constraint "current_stock >= 0::numeric", name: "items_current_stock_non_negative"
     t.check_constraint "default_pack_size IS NULL OR default_pack_size > 0::numeric", name: "items_default_pack_size_positive"
     t.check_constraint "min_stock >= 0::numeric", name: "items_min_stock_non_negative"
+  end
+
+  create_table "notification_logs", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "push_subscription_id"
+    t.date "dispatch_date", null: false
+    t.string "dispatch_kind", default: "daily", null: false
+    t.integer "task_count", default: 0, null: false
+    t.string "status", null: false
+    t.string "error_code"
+    t.datetime "sent_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["push_subscription_id"], name: "index_notification_logs_on_push_subscription_id"
+    t.index ["user_id", "dispatch_kind", "dispatch_date", "status"], name: "index_notification_logs_on_user_kind_date_status"
+    t.index ["user_id"], name: "index_notification_logs_on_user_id"
+    t.check_constraint "dispatch_kind::text = ANY (ARRAY['daily'::character varying, 'zero_stock'::character varying, 'test'::character varying]::text[])", name: "notification_logs_kind_valid"
+    t.check_constraint "status::text = ANY (ARRAY['sent'::character varying, 'failed'::character varying, 'skipped'::character varying]::text[])", name: "notification_logs_status_valid"
+  end
+
+  create_table "push_subscriptions", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.text "endpoint", null: false
+    t.text "p256dh_key", null: false
+    t.text "auth_key", null: false
+    t.string "device_label"
+    t.datetime "last_seen_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["endpoint"], name: "index_push_subscriptions_on_endpoint", unique: true
+    t.index ["user_id", "updated_at"], name: "index_push_subscriptions_on_user_id_and_updated_at"
+    t.index ["user_id"], name: "index_push_subscriptions_on_user_id"
   end
 
   create_table "sessions", force: :cascade do |t|
@@ -136,6 +189,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_161003) do
     t.index ["google_sub"], name: "index_users_on_google_sub", unique: true
   end
 
+  add_foreign_key "alert_tasks", "users"
   add_foreign_key "categories", "users"
   add_foreign_key "item_brands", "items", on_delete: :cascade
   add_foreign_key "item_brands", "users"
@@ -143,6 +197,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_161003) do
   add_foreign_key "item_variants", "users"
   add_foreign_key "items", "categories", on_delete: :nullify
   add_foreign_key "items", "users"
+  add_foreign_key "notification_logs", "push_subscriptions", on_delete: :nullify
+  add_foreign_key "notification_logs", "users"
+  add_foreign_key "push_subscriptions", "users"
   add_foreign_key "sessions", "users"
   add_foreign_key "stock_transactions", "item_brands", on_delete: :nullify
   add_foreign_key "stock_transactions", "item_variants", on_delete: :nullify

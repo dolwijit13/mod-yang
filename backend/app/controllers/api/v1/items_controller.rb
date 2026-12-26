@@ -101,16 +101,19 @@ module Api
         end
 
         @item.update!(attrs)
+        Alerts::SyncLowStockTaskService.call(@item)
         render json: { item: @item.as_json_payload }, status: :ok
       end
 
       def destroy
         permanent = ActiveModel::Type::Boolean.new.cast(params[:permanent])
         if permanent && @item.archived?
+          AlertTask.where(user_id: current_user.id, source_type: "low_stock", source_id: @item.id).delete_all
           @item.destroy!
           render json: { status: "deleted" }, status: :ok
         else
           @item.update!(archived_at: Time.current)
+          Alerts::SyncLowStockTaskService.call(@item)
           render json: { item: @item.as_json_payload }, status: :ok
         end
       end
