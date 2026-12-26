@@ -1,10 +1,12 @@
+import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { StockWorkspace } from "@/components/stock/StockWorkspace";
+import { StockSkeleton } from "@/components/ui/PageSkeletons";
 import { backendFetch } from "@/lib/backend";
 import { sessionCookieName } from "@/lib/cookies";
 import type { Category, ItemsResponse } from "@/lib/types";
 
-export default async function StockPage() {
+async function StockContent() {
   const cookieStore = await cookies();
   const token = cookieStore.get(sessionCookieName())?.value;
 
@@ -39,5 +41,13 @@ export default async function StockPage() {
       initialMeta={initialItems.meta}
       initialCategories={initialCategories}
     />
+  );
+}
+
+export default function StockPage() {
+  return (
+    <Suspense fallback={<StockSkeleton />}>
+      <StockContent />
+    </Suspense>
   );
 }

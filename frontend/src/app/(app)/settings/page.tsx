@@ -1,13 +1,15 @@
+import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { LogoutButton } from "@/components/LogoutButton";
 import { CategoryManager } from "@/components/settings/CategoryManager";
 import { NotificationSettings } from "@/components/settings/NotificationSettings";
+import { SettingsSkeleton } from "@/components/ui/PageSkeletons";
 import { backendFetch } from "@/lib/backend";
 import { sessionCookieName } from "@/lib/cookies";
 import { requireServerUser } from "@/lib/server-auth";
 import type { Category } from "@/lib/types";
 
-export default async function SettingsPage() {
+async function SettingsContent() {
   const user = await requireServerUser();
   const cookieStore = await cookies();
   const token = cookieStore.get(sessionCookieName())?.value;
@@ -69,5 +71,13 @@ export default async function SettingsPage() {
 
       <LogoutButton />
     </section>
+  );
+}
+
+export default function SettingsPage() {
+  return (
+    <Suspense fallback={<SettingsSkeleton />}>
+      <SettingsContent />
+    </Suspense>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/client-api";
@@ -14,6 +14,54 @@ const NAV_ITEMS = [
 
 interface BottomNavProps {
   initialPendingCount?: number;
+}
+
+interface NavTabContentProps {
+  thai: string;
+  label: string;
+  active: boolean;
+  showBadge: boolean;
+  pendingCount: number;
+}
+
+function NavTabContent({
+  thai,
+  label,
+  active,
+  showBadge,
+  pendingCount,
+}: NavTabContentProps) {
+  const { pending } = useLinkStatus();
+  const highlighted = active || pending;
+
+  return (
+    <span
+      className={`flex min-h-16 w-full flex-col items-center justify-center gap-0.5 px-2 text-xs transition-colors ${
+        highlighted
+          ? "font-semibold text-[var(--accent)]"
+          : "font-medium text-[var(--muted)] hover:text-[var(--ink)]"
+      }`}
+    >
+      <span className="relative text-[13px] leading-tight">
+        {thai}
+        {showBadge && (
+          <span
+            aria-label={`${pendingCount} รายการต้องจัดการ`}
+            className="absolute -right-5 -top-2 inline-flex min-w-4 items-center justify-center rounded-full bg-[var(--alert)] px-1 text-[10px] font-bold leading-4 text-white tabular-nums"
+          >
+            {pendingCount > 99 ? "99+" : pendingCount}
+          </span>
+        )}
+      </span>
+      <span className="text-[11px] leading-tight opacity-80">{label}</span>
+      <span
+        aria-hidden="true"
+        className={`mt-1 h-0.5 w-6 rounded-full ${
+          highlighted ? "bg-[var(--accent)]" : "bg-transparent"
+        } ${pending && !active ? "animate-pulse" : ""}`}
+      />
+    </span>
+  );
 }
 
 export function BottomNav({ initialPendingCount = 0 }: BottomNavProps) {
@@ -59,32 +107,13 @@ export function BottomNav({ initialPendingCount = 0 }: BottomNavProps) {
           const showBadge = item.href === "/checklist" && pendingCount > 0;
 
           return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`relative flex min-h-16 flex-col items-center justify-center gap-0.5 px-2 text-xs transition-colors ${
-                active
-                  ? "font-semibold text-[var(--accent)]"
-                  : "font-medium text-[var(--muted)] hover:text-[var(--ink)]"
-              }`}
-            >
-              <span className="relative text-[13px] leading-tight">
-                {item.thai}
-                {showBadge && (
-                  <span
-                    aria-label={`${pendingCount} รายการต้องจัดการ`}
-                    className="absolute -right-5 -top-2 inline-flex min-w-4 items-center justify-center rounded-full bg-[var(--alert)] px-1 text-[10px] font-bold leading-4 text-white tabular-nums"
-                  >
-                    {pendingCount > 99 ? "99+" : pendingCount}
-                  </span>
-                )}
-              </span>
-              <span className="text-[11px] leading-tight opacity-80">{item.label}</span>
-              <span
-                aria-hidden="true"
-                className={`mt-1 h-0.5 w-6 rounded-full ${
-                  active ? "bg-[var(--accent)]" : "bg-transparent"
-                }`}
+            <Link key={item.href} href={item.href} className="relative flex">
+              <NavTabContent
+                thai={item.thai}
+                label={item.label}
+                active={active}
+                showBadge={showBadge}
+                pendingCount={pendingCount}
               />
             </Link>
           );
