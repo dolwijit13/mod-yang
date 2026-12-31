@@ -1,15 +1,40 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { encodeOAuthStateCookie } from "@/lib/cookies";
+import { ForbiddenError } from "@/server/errors";
+
+const googleSignInMock = vi.fn();
+const authenticateSessionMock = vi.fn();
+const revokeAllSessionsByRawTokenMock = vi.fn();
+const syncDueCustomRemindersMock = vi.fn();
+const getPendingChecklistCountMock = vi.fn();
+
+vi.mock("@/server/services/auth", () => ({
+  googleSignIn: (...args: unknown[]) => googleSignInMock(...args),
+  authenticateSession: (...args: unknown[]) => authenticateSessionMock(...args),
+  revokeAllSessionsByRawToken: (...args: unknown[]) => revokeAllSessionsByRawTokenMock(...args),
+}));
+
+vi.mock("@/server/services/alerts-sync", () => ({
+  syncDueCustomReminders: (...args: unknown[]) => syncDueCustomRemindersMock(...args),
+  getPendingChecklistCount: (...args: unknown[]) => getPendingChecklistCountMock(...args),
+}));
+
 import { GET as googleCallbackGET } from "@/app/api/auth/google/callback/route";
 import { GET as googleStartGET } from "@/app/api/auth/google/route";
 import { POST as logoutPOST } from "@/app/api/auth/logout/route";
 import { GET as meGET } from "@/app/api/auth/me/route";
-import { encodeOAuthStateCookie } from "@/lib/cookies";
 
-describe("BFF Auth Route Handlers", () => {
+describe("Auth Route Handlers (Direct Server Services)", () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
+    googleSignInMock.mockReset();
+    authenticateSessionMock.mockReset();
+    revokeAllSessionsByRawTokenMock.mockReset();
+    syncDueCustomRemindersMock.mockReset();
+    getPendingChecklistCountMock.mockReset();
+
     vi.stubEnv("APP_ORIGIN", "https://mod-yang.example.com");
-    vi.stubEnv("BACKEND_API_URL", "http://127.0.0.1:3001");
     vi.stubEnv("GOOGLE_CLIENT_ID", "test-client-id.apps.googleusercontent.com");
     vi.stubEnv("GOOGLE_CLIENT_SECRET", "test-client-secret");
     vi.stubEnv("OAUTH_STATE_SECRET", "test-oauth-secret-32-bytes-minimum");
@@ -46,20 +71,18 @@ describe("BFF Auth Route Handlers", () => {
       exp: Date.now() + 60_000,
     });
 
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ id_token: "mock-id-token" }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        })
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ token: "opaque-session-token" }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        })
-      );
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ id_token: "mock-id-token" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+
+    googleSignInMock.mockResolvedValueOnce({
+      rawToken: "opaque-session-token",
+      session: { expires_at: new Date() },
+      user: { id: 1, email: "owner@example.com" },
+    });
 
     const req = new NextRequest(
       "https://mod-yang.example.com/api/auth/google/callback?code=auth-code&state=valid-state",
@@ -83,10 +106,16 @@ describe("BFF Auth Route Handlers", () => {
     expect(setCookies.toLowerCase()).toContain("samesite=lax");
     expect(setCookies.toLowerCase()).not.toContain("domain=");
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(googleSignInMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        idToken: "mock-id-token",
+        expectedNonce: "valid-nonce",
+      })
+    );
   });
 
-  it("SEC_10: callback rejects mismatched state without calling Google or Rails", async () => {
+  it("SEC_10: callback rejects mismatched state without calling Google or googleSignIn", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch");
     const oauthCookie = encodeOAuthStateCookie({
       state: "expected-state",
@@ -102,11 +131,14 @@ describe("BFF Auth Route Handlers", () => {
 
     const res = await googleCallbackGET(req);
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("https://mod-yang.example.com/login?error=invalid_state");
+    expect(res.headers.get("location")).toBe(
+      "https://mod-yang.example.com/login?error=invalid_state"
+    );
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(googleSignInMock).not.toHaveBeenCalled();
   });
 
-  it("SEC_09: callback redirects to not_allowed when Rails rejects non-whitelisted email with 403", async () => {
+  it("SEC_09: callback redirects to not_allowed when googleSignIn rejects non-whitelisted email with ForbiddenError", async () => {
     const oauthCookie = encodeOAuthStateCookie({
       state: "ok-state",
       nonce: "ok-nonce",
@@ -114,13 +146,10 @@ describe("BFF Auth Route Handlers", () => {
       exp: Date.now() + 60_000,
     });
 
-    vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ id_token: "mock-id-token" }), { status: 200 })
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ error: { code: "forbidden" } }), { status: 403 })
-      );
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ id_token: "mock-id-token" }), { status: 200 })
+    );
+    googleSignInMock.mockRejectedValueOnce(new ForbiddenError("Account is not allowed"));
 
     const req = new NextRequest(
       "https://mod-yang.example.com/api/auth/google/callback?code=auth-code&state=ok-state",
@@ -129,7 +158,9 @@ describe("BFF Auth Route Handlers", () => {
 
     const res = await googleCallbackGET(req);
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("https://mod-yang.example.com/login?error=not_allowed");
+    expect(res.headers.get("location")).toBe(
+      "https://mod-yang.example.com/login?error=not_allowed"
+    );
     expect(res.headers.getSetCookie().join("\n")).not.toContain("__Host-mod_yang_session=opaque");
   });
 
@@ -159,7 +190,9 @@ describe("BFF Auth Route Handlers", () => {
 
     const res = await googleCallbackGET(req);
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("https://mod-yang.example.com/login?error=auth_failed");
+    expect(res.headers.get("location")).toBe(
+      "https://mod-yang.example.com/login?error=auth_failed"
+    );
 
     expect(errorSpy).toHaveBeenCalledTimes(1);
     const logged = String(errorSpy.mock.calls[0]?.[0] ?? "");
@@ -186,9 +219,7 @@ describe("BFF Auth Route Handlers", () => {
     const forbidden = await logoutPOST(noCsrfReq);
     expect(forbidden.status).toBe(403);
 
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(new Response(JSON.stringify({ status: "logged_out" }), { status: 200 }));
+    revokeAllSessionsByRawTokenMock.mockResolvedValueOnce(undefined);
 
     const validReq = new NextRequest("https://mod-yang.example.com/api/auth/logout", {
       method: "POST",
@@ -201,6 +232,6 @@ describe("BFF Auth Route Handlers", () => {
     expect(ok.status).toBe(200);
     expect(ok.headers.get("cache-control")).toBe("no-store");
     expect(ok.headers.getSetCookie().join("\n")).toContain("Max-Age=0");
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(revokeAllSessionsByRawTokenMock).toHaveBeenCalledWith("tok");
   });
 });

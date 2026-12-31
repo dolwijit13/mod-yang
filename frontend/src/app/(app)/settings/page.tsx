@@ -1,30 +1,20 @@
 import { Suspense } from "react";
-import { cookies } from "next/headers";
 import { LogoutButton } from "@/components/LogoutButton";
 import { CategoryManager } from "@/components/settings/CategoryManager";
 import { NotificationSettings } from "@/components/settings/NotificationSettings";
 import { SettingsSkeleton } from "@/components/ui/PageSkeletons";
-import { backendFetch } from "@/lib/backend";
-import { sessionCookieName } from "@/lib/cookies";
-import { requireServerUser } from "@/lib/server-auth";
+import { getServerAuth } from "@/lib/server-auth";
 import type { Category } from "@/lib/types";
+import { listCategories } from "@/server/services/categories";
 
 async function SettingsContent() {
-  const user = await requireServerUser();
-  const cookieStore = await cookies();
-  const token = cookieStore.get(sessionCookieName())?.value;
+  const { user, userRow } = await getServerAuth();
 
   let categories: Category[] = [];
-  if (token) {
-    try {
-      const res = await backendFetch("/api/v1/categories", { token });
-      if (res.ok) {
-        const body = (await res.json()) as { categories: Category[] };
-        categories = body.categories;
-      }
-    } catch {
-      // Leave empty list if fetch fails transiently
-    }
+  try {
+    categories = await listCategories(userRow.id);
+  } catch {
+    // Leave empty list if fetch fails transiently
   }
 
   return (

@@ -1,11 +1,21 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { backendFetch, type UserProfile } from "./backend";
+import type { UserProfile } from "./backend";
 import { sessionCookieName } from "./cookies";
+import { getDb } from "@/server/db/client";
+import type { UserRow } from "@/server/db/schema";
+import { serializeUserProfile } from "@/server/serializers";
+import {
+  getPendingChecklistCount,
+  syncDueCustomReminders,
+} from "@/server/services/alerts-sync";
+import { authenticateSession } from "@/server/services/auth";
+import { formatLocalDate } from "@/server/time";
 
 export interface ServerAuthState {
   user: UserProfile;
+  userRow: UserRow;
   pendingChecklistCount: number;
 }
 
@@ -17,34 +27,32 @@ export const getServerAuth = cache(async (): Promise<ServerAuthState> => {
     redirect("/login");
   }
 
-  let response: Response;
+  let auth: Awaited<ReturnType<typeof authenticateSession>>;
   try {
-    response = await backendFetch("/api/v1/auth/me", {
-      method: "GET",
-      token,
-    });
+    auth = await authenticateSession(token);
   } catch {
     redirect("/login?error=auth_failed");
   }
 
-  if (!response.ok) {
+  if (!auth) {
     redirect("/login");
   }
 
-  const data = (await response.json()) as {
-    user?: UserProfile;
-    pending_checklist_count?: number;
-  };
-  if (!data.user) {
-    redirect("/login");
+  let pendingChecklistCount = 0;
+  try {
+    const db = getDb();
+    const now = new Date();
+    const today = formatLocalDate(now, auth.user.timezone);
+    await syncDueCustomReminders(db, auth.user.id, today, now);
+    pendingChecklistCount = await getPendingChecklistCount(db, auth.user, now);
+  } catch {
+    // Non-fatal badge count fallback
   }
 
   return {
-    user: data.user,
-    pendingChecklistCount:
-      typeof data.pending_checklist_count === "number"
-        ? data.pending_checklist_count
-        : 0,
+    user: serializeUserProfile(auth.user),
+    userRow: auth.user,
+    pendingChecklistCount,
   };
 });
 

@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { applyNoStoreHeaders, backendFetch } from "@/lib/backend";
+import { applyNoStoreHeaders } from "@/lib/backend";
 import { clearSessionCookies, sessionCookieName } from "@/lib/cookies";
 import { validateCsrf } from "@/lib/csrf";
-
-export const maxDuration = 60;
+import { revokeAllSessionsByRawToken } from "@/server/services/auth";
 
 export async function POST(request: NextRequest) {
   if (!validateCsrf(request)) {
@@ -18,12 +17,9 @@ export async function POST(request: NextRequest) {
   const token = request.cookies.get(sessionCookieName())?.value;
   if (token) {
     try {
-      await backendFetch("/api/v1/auth/logout", {
-        method: "POST",
-        token,
-      });
+      await revokeAllSessionsByRawToken(token);
     } catch {
-      // Clear browser session cookies even if upstream revoke times out
+      // Clear browser session cookies even if DB revoke fails transiently
     }
   }
 

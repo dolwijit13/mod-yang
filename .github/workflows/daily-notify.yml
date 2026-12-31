@@ -9,21 +9,23 @@ on:
 jobs:
   dispatch:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
-      - name: Wake backend and trigger Rails daily notification dispatch
+      - name: Trigger Next.js daily notification dispatch
         env:
+          APP_URL: ${{ secrets.APP_URL }}
           BACKEND_API_URL: ${{ secrets.BACKEND_API_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           set -euo pipefail
 
-          if [ -z "$BACKEND_API_URL" ] || [ -z "$CRON_SECRET" ]; then
-            echo "Missing BACKEND_API_URL or CRON_SECRET secret" >&2
+          TARGET_URL="${APP_URL:-${BACKEND_API_URL:-}}"
+          if [ -z "$TARGET_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Missing APP_URL (or BACKEND_API_URL) or CRON_SECRET secret" >&2
             exit 1
           fi
 
-          BASE_URL="${BACKEND_API_URL%/}"
+          BASE_URL="${TARGET_URL%/}"
           BODY_FILE="$(mktemp)"
           trap 'rm -f "$BODY_FILE"' EXIT
 
@@ -43,41 +45,12 @@ jobs:
             fi
           }
 
-          # 1. Warm up Render Free instance via lightweight GET health endpoint
-          WARM_OK=0
-          for attempt in 1 2 3 4 5 6; do
+          # Trigger daily notification dispatch (idempotent per user local date)
+          for attempt in 1 2 3; do
             curl_exit=0
             http_code="$(
               curl --silent --show-error \
                 --connect-timeout 15 --max-time 60 \
-                -o "$BODY_FILE" -w "%{http_code}" \
-                -H "Accept: application/json" \
-                "${BASE_URL}/api/v1/health"
-            )" || curl_exit=$?
-
-            if [ "$curl_exit" -eq 0 ] && [ "$http_code" = "200" ]; then
-              echo "Backend healthy on warm-up attempt ${attempt} (HTTP 200)"
-              WARM_OK=1
-              break
-            fi
-
-            echo "Warm-up attempt ${attempt}/6 failed (curl_exit=${curl_exit}, http=${http_code}): $(print_error_snippet "$BODY_FILE")" >&2
-            if [ "$attempt" -lt 6 ]; then
-              sleep 10
-            fi
-          done
-
-          if [ "$WARM_OK" -ne 1 ]; then
-            echo "Backend did not become healthy in time" >&2
-            exit 1
-          fi
-
-          # 2. Trigger daily notification dispatch (idempotent per user local date)
-          for attempt in 1 2 3 4; do
-            curl_exit=0
-            http_code="$(
-              curl --silent --show-error \
-                --connect-timeout 15 --max-time 90 \
                 -X POST \
                 -o "$BODY_FILE" -w "%{http_code}" \
                 -H "X-Cron-Secret: ${CRON_SECRET}" \
@@ -91,17 +64,17 @@ jobs:
               exit 0
             fi
 
-            echo "Dispatch attempt ${attempt}/4 failed (curl_exit=${curl_exit}, http=${http_code}): $(print_error_snippet "$BODY_FILE")" >&2
+            echo "Dispatch attempt ${attempt}/3 failed (curl_exit=${curl_exit}, http=${http_code}): $(print_error_snippet "$BODY_FILE")" >&2
 
             # Do not retry non-transient 4xx errors (e.g. 401 invalid CRON_SECRET), except 429
             if [ "$curl_exit" -eq 0 ] && [ "$http_code" -ge 400 ] && [ "$http_code" -lt 500 ] && [ "$http_code" -ne 429 ]; then
               exit 1
             fi
 
-            if [ "$attempt" -lt 4 ]; then
-              sleep 10
+            if [ "$attempt" -lt 3 ]; then
+              sleep 5
             fi
           done
 
-          echo "Daily notification dispatch failed after 4 attempts" >&2
+          echo "Daily notification dispatch failed after 3 attempts" >&2
           exit 1

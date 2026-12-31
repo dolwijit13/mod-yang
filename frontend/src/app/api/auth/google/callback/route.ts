@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { applyNoStoreHeaders, backendFetch } from "@/lib/backend";
+import { applyNoStoreHeaders } from "@/lib/backend";
 import {
   clearOAuthCookie,
   decodeOAuthStateCookie,
@@ -7,10 +7,11 @@ import {
   setSessionCookies,
 } from "@/lib/cookies";
 import { constantTimeEqual, generateCsrfToken } from "@/lib/csrf";
-import { getAppOrigin, getBackendApiUrl } from "@/lib/env";
+import { getAppOrigin } from "@/lib/env";
 import { exchangeCodeForIdToken } from "@/lib/oauth";
-
-export const maxDuration = 60;
+import { ForbiddenError } from "@/server/errors";
+import { enforceRateLimit } from "@/server/http";
+import { googleSignIn } from "@/server/services/auth";
 
 function formatSafeError(err: unknown): string {
   if (!(err instanceof Error)) return "unknown_error";
@@ -30,6 +31,9 @@ function loginRedirect(errorCode: string): NextResponse {
 }
 
 export async function GET(request: NextRequest) {
+  const rateLimited = enforceRateLimit(request, "auth_google", 10, 60_000);
+  if (rateLimited) return rateLimited;
+
   const oauthError = request.nextUrl.searchParams.get("error");
   if (oauthError) {
     return loginRedirect("oauth_denied");
@@ -40,11 +44,16 @@ export async function GET(request: NextRequest) {
   const rawOAuthCookie = request.cookies.get(oauthCookieName())?.value;
   const oauthState = decodeOAuthStateCookie(rawOAuthCookie);
 
-  if (!oauthState || !code || !returnedState || !constantTimeEqual(returnedState, oauthState.state)) {
+  if (
+    !oauthState ||
+    !code ||
+    !returnedState ||
+    !constantTimeEqual(returnedState, oauthState.state)
+  ) {
     return loginRedirect("invalid_state");
   }
 
-  let stage: "token_exchange" | "backend_fetch" = "token_exchange";
+  let stage: "token_exchange" | "google_sign_in" = "token_exchange";
 
   try {
     const idToken = await exchangeCodeForIdToken({
@@ -52,51 +61,25 @@ export async function GET(request: NextRequest) {
       codeVerifier: oauthState.codeVerifier,
     });
 
-    stage = "backend_fetch";
-    const backendRes = await backendFetch("/api/v1/auth/google", {
-      method: "POST",
-      contentType: "application/json",
+    stage = "google_sign_in";
+    const result = await googleSignIn({
+      idToken,
+      expectedNonce: oauthState.nonce,
       userAgent: request.headers.get("user-agent"),
-      body: JSON.stringify({
-        id_token: idToken,
-        nonce: oauthState.nonce,
-      }),
     });
-
-    if (backendRes.status === 403) {
-      return loginRedirect("not_allowed");
-    }
-
-    if (!backendRes.ok) {
-      console.error(`[auth/callback] stage=backend_status status=${backendRes.status}`);
-      return loginRedirect("auth_failed");
-    }
-
-    const data = (await backendRes.json()) as { token?: unknown };
-    if (typeof data.token !== "string" || !data.token) {
-      console.error("[auth/callback] stage=backend_payload error=missing_token");
-      return loginRedirect("auth_failed");
-    }
 
     const csrfToken = generateCsrfToken();
     const response = NextResponse.redirect(`${getAppOrigin()}/`, { status: 302 });
     clearOAuthCookie(response);
-    setSessionCookies(response, data.token, csrfToken);
+    setSessionCookies(response, result.rawToken, csrfToken);
     applyNoStoreHeaders(response.headers);
     return response;
   } catch (err) {
-    const summary = formatSafeError(err);
-    if (stage === "backend_fetch") {
-      let host = "invalid_url";
-      try {
-        host = new URL(getBackendApiUrl()).host;
-      } catch {
-        // Keep invalid_url fallback
-      }
-      console.error(`[auth/callback] stage=backend_fetch host=${host} error=${summary}`);
-    } else {
-      console.error(`[auth/callback] stage=token_exchange error=${summary}`);
+    if (err instanceof ForbiddenError) {
+      return loginRedirect("not_allowed");
     }
+    const summary = formatSafeError(err);
+    console.error(`[auth/callback] stage=${stage} error=${summary}`);
     return loginRedirect("auth_failed");
   }
 }
