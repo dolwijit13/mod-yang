@@ -2,24 +2,106 @@ name: Daily Low-Stock Web Push Dispatch
 
 on:
   schedule:
-    # 02:00 UTC == 09:00 Asia/Bangkok
-    - cron: "0 2 * * *"
+    # 08:02 UTC == 15:02 Asia/Bangkok (matches 15:00 app setting; off :00 to reduce GitHub Actions cron queue delay)
+    - cron: "2 8 * * *"
   workflow_dispatch:
 
 jobs:
   dispatch:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Trigger Rails daily notification dispatch
+      - name: Wake backend and trigger Rails daily notification dispatch
         env:
           BACKEND_API_URL: ${{ secrets.BACKEND_API_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
+          set -euo pipefail
+
           if [ -z "$BACKEND_API_URL" ] || [ -z "$CRON_SECRET" ]; then
             echo "Missing BACKEND_API_URL or CRON_SECRET secret" >&2
             exit 1
           fi
-          curl --fail-with-body --silent --show-error --max-time 90 \
-            -X POST \
-            -H "X-Cron-Secret: ${CRON_SECRET}" \
-            "${BACKEND_API_URL%/}/api/v1/internal/notifications/dispatch"
+
+          BASE_URL="${BACKEND_API_URL%/}"
+          BODY_FILE="$(mktemp)"
+          trap 'rm -f "$BODY_FILE"' EXIT
+
+          print_error_snippet() {
+            local file="$1"
+            if [ ! -s "$file" ]; then
+              echo "(empty body)"
+              return
+            fi
+            if head -n 5 "$file" | grep -qiE '<!doctype html|<html'; then
+              local title
+              title="$(head -n 20 "$file" | grep -oiE '<title>[^<]*</title>' | head -n 1 || true)"
+              echo "(HTML error page omitted${title:+: $title})"
+            else
+              head -c 500 "$file"
+              echo ""
+            fi
+          }
+
+          # 1. Warm up Render Free instance via lightweight GET health endpoint
+          WARM_OK=0
+          for attempt in 1 2 3 4 5 6; do
+            curl_exit=0
+            http_code="$(
+              curl --silent --show-error \
+                --connect-timeout 15 --max-time 60 \
+                -o "$BODY_FILE" -w "%{http_code}" \
+                -H "Accept: application/json" \
+                "${BASE_URL}/api/v1/health"
+            )" || curl_exit=$?
+
+            if [ "$curl_exit" -eq 0 ] && [ "$http_code" = "200" ]; then
+              echo "Backend healthy on warm-up attempt ${attempt} (HTTP 200)"
+              WARM_OK=1
+              break
+            fi
+
+            echo "Warm-up attempt ${attempt}/6 failed (curl_exit=${curl_exit}, http=${http_code}): $(print_error_snippet "$BODY_FILE")" >&2
+            if [ "$attempt" -lt 6 ]; then
+              sleep 10
+            fi
+          done
+
+          if [ "$WARM_OK" -ne 1 ]; then
+            echo "Backend did not become healthy in time" >&2
+            exit 1
+          fi
+
+          # 2. Trigger daily notification dispatch (idempotent per user local date)
+          for attempt in 1 2 3 4; do
+            curl_exit=0
+            http_code="$(
+              curl --silent --show-error \
+                --connect-timeout 15 --max-time 90 \
+                -X POST \
+                -o "$BODY_FILE" -w "%{http_code}" \
+                -H "X-Cron-Secret: ${CRON_SECRET}" \
+                -H "Accept: application/json" \
+                "${BASE_URL}/api/v1/internal/notifications/dispatch"
+            )" || curl_exit=$?
+
+            if [ "$curl_exit" -eq 0 ] && [ "$http_code" = "200" ]; then
+              cat "$BODY_FILE"
+              echo ""
+              exit 0
+            fi
+
+            echo "Dispatch attempt ${attempt}/4 failed (curl_exit=${curl_exit}, http=${http_code}): $(print_error_snippet "$BODY_FILE")" >&2
+
+            # Do not retry non-transient 4xx errors (e.g. 401 invalid CRON_SECRET), except 429
+            if [ "$curl_exit" -eq 0 ] && [ "$http_code" -ge 400 ] && [ "$http_code" -lt 500 ] && [ "$http_code" -ne 429 ]; then
+              exit 1
+            fi
+
+            if [ "$attempt" -lt 4 ]; then
+              sleep 10
+            fi
+          done
+
+          echo "Daily notification dispatch failed after 4 attempts" >&2
+          exit 1
