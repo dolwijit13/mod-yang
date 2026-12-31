@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { applyNoStoreHeaders, backendFetch } from "@/lib/backend";
+import { applyNoStoreHeaders } from "@/lib/backend";
 import {
   clearSessionCookies,
   csrfCookieName,
@@ -7,8 +7,14 @@ import {
   setCsrfCookie,
 } from "@/lib/cookies";
 import { generateCsrfToken } from "@/lib/csrf";
-
-export const maxDuration = 60;
+import { getDb } from "@/server/db/client";
+import { serializeUserProfile } from "@/server/serializers";
+import {
+  getPendingChecklistCount,
+  syncDueCustomReminders,
+} from "@/server/services/alerts-sync";
+import { authenticateSession } from "@/server/services/auth";
+import { formatLocalDate } from "@/server/time";
 
 export async function GET(request: NextRequest) {
   const token = request.cookies.get(sessionCookieName())?.value;
@@ -22,12 +28,8 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const backendRes = await backendFetch("/api/v1/auth/me", {
-      method: "GET",
-      token,
-    });
-
-    if (backendRes.status === 401) {
+    const auth = await authenticateSession(token);
+    if (!auth) {
       const res = NextResponse.json(
         { error: { code: "unauthorized", message: "Authentication required" } },
         { status: 401 }
@@ -37,19 +39,29 @@ export async function GET(request: NextRequest) {
       return res;
     }
 
-    const bodyText = await backendRes.text();
-    const response = new NextResponse(bodyText, {
-      status: backendRes.status,
-      headers: { "Content-Type": "application/json" },
-    });
+    const db = getDb();
+    const now = new Date();
+    const today = formatLocalDate(now, auth.user.timezone);
+    await syncDueCustomReminders(db, auth.user.id, today, now);
+    const pendingChecklistCount = await getPendingChecklistCount(db, auth.user, now);
 
-    if (backendRes.ok && !request.cookies.get(csrfCookieName())?.value) {
+    const response = NextResponse.json(
+      {
+        user: serializeUserProfile(auth.user),
+        pending_checklist_count: pendingChecklistCount,
+      },
+      { status: 200 }
+    );
+
+    if (!request.cookies.get(csrfCookieName())?.value) {
       setCsrfCookie(response, generateCsrfToken());
     }
 
     applyNoStoreHeaders(response.headers);
     return response;
-  } catch {
+  } catch (err) {
+    const errName = err instanceof Error ? err.name : "UnknownError";
+    console.error(`[auth/me] error=${errName}`);
     const res = NextResponse.json(
       { error: { code: "backend_unavailable", message: "Service temporarily unavailable" } },
       { status: 502 }

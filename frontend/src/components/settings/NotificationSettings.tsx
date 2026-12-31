@@ -258,8 +258,8 @@ export function NotificationSettings({
         <p className="rounded-xl bg-[var(--bg)] px-3 py-2 text-xs text-[var(--muted)]">
           เซิร์ฟเวอร์ยังไม่ได้ตั้งค่า <code>VAPID_PUBLIC_KEY</code> /{" "}
           <code>VAPID_PRIVATE_KEY</code> (รัน{" "}
-          <code>bundle exec rake webpush:generate_vapid_keys</code> แล้วเพิ่มลง{" "}
-          <code>backend/.env</code>)
+          <code>npm run vapid:generate</code> แล้วเพิ่มลง{" "}
+          <code>frontend/.env.local</code>)
         </p>
       )}
 

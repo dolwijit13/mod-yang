@@ -1,14 +1,13 @@
 import { Suspense } from "react";
-import { cookies } from "next/headers";
 import { StockWorkspace } from "@/components/stock/StockWorkspace";
 import { StockSkeleton } from "@/components/ui/PageSkeletons";
-import { backendFetch } from "@/lib/backend";
-import { sessionCookieName } from "@/lib/cookies";
+import { getServerAuth } from "@/lib/server-auth";
 import type { Category, ItemsResponse } from "@/lib/types";
+import { listCategories } from "@/server/services/categories";
+import { listItems } from "@/server/services/items";
 
 async function StockContent() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(sessionCookieName())?.value;
+  const { userRow } = await getServerAuth();
 
   let initialItems: ItemsResponse = {
     items: [],
@@ -16,23 +15,15 @@ async function StockContent() {
   };
   let initialCategories: Category[] = [];
 
-  if (token) {
-    try {
-      const [itemsRes, categoriesRes] = await Promise.all([
-        backendFetch("/api/v1/items", { token }),
-        backendFetch("/api/v1/categories", { token }),
-      ]);
-
-      if (itemsRes.ok) {
-        initialItems = (await itemsRes.json()) as ItemsResponse;
-      }
-      if (categoriesRes.ok) {
-        const body = (await categoriesRes.json()) as { categories: Category[] };
-        initialCategories = body.categories;
-      }
-    } catch {
-      // Client workspace handles retry and error display
-    }
+  try {
+    const [itemsData, categoriesData] = await Promise.all([
+      listItems(userRow.id),
+      listCategories(userRow.id),
+    ]);
+    initialItems = itemsData;
+    initialCategories = categoriesData;
+  } catch {
+    // Client workspace handles retry and error display
   }
 
   return (
