@@ -30,7 +30,11 @@ export const getServerAuth = cache(async (): Promise<ServerAuthState> => {
   let auth: Awaited<ReturnType<typeof authenticateSession>>;
   try {
     auth = await authenticateSession(token);
-  } catch {
+  } catch (err) {
+    console.error(
+      "[server-auth] authenticate_failed",
+      err instanceof Error ? err.message : String(err)
+    );
     redirect("/login?error=auth_failed");
   }
 

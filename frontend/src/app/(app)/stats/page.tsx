@@ -68,15 +68,24 @@ async function StatsContent({ searchParams }: StatsPageProps) {
       getSpendingTrends(userRow),
       getActionableInsights(userRow),
       validItemId
-        ? getItemStats(userRow, validItemId, { month: validMonth }).catch(() => null)
+        ? getItemStats(userRow, validItemId, { month: validMonth }).catch((err) => {
+            console.error(
+              "[stats/page] item_stats_failed",
+              err instanceof Error ? err.message : String(err)
+            );
+            return null;
+          })
         : Promise.resolve(null),
     ]);
     monthly = mRes;
     trends = tRes;
     insights = iRes;
     initialItemStats = itemRes;
-  } catch {
-    // Fallback to empty defaults on transient database error
+  } catch (err) {
+    console.error(
+      "[stats/page] load_failed",
+      err instanceof Error ? err.message : String(err)
+    );
   }
 
   return (
