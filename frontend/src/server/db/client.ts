@@ -34,8 +34,13 @@ function createSqlClient(connectionString: string): postgres.Sql {
   return postgres(connectionString, {
     // Required for Supabase Supavisor Transaction Pooler (:6543)
     prepare: false,
+    // Prevent Supavisor (<2.10) transaction-mode hangs on pipelined extended queries (do not set 0: breaks transactions)
+    max_pipeline: 1,
+    // Client-side backstop (seconds) so a stalled pooler socket rejects and reconnects instead of wedging warm instances
+    query_timeout: 15,
     max: process.env.NODE_ENV === "production" ? 5 : 10,
     idle_timeout: 20,
+    max_lifetime: 60 * 5,
     connect_timeout: 10,
     onnotice: () => {},
     ssl: isLocal ? false : hasExplicitSslMode ? undefined : "require",

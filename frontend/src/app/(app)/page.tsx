@@ -22,8 +22,11 @@ async function StockContent() {
     ]);
     initialItems = itemsData;
     initialCategories = categoriesData;
-  } catch {
-    // Client workspace handles retry and error display
+  } catch (err) {
+    console.error(
+      "[stock/page] load_failed",
+      err instanceof Error ? err.message : String(err)
+    );
   }
 
   return (

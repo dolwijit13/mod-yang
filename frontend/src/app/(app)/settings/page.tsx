@@ -13,8 +13,11 @@ async function SettingsContent() {
   let categories: Category[] = [];
   try {
     categories = await listCategories(userRow.id);
-  } catch {
-    // Leave empty list if fetch fails transiently
+  } catch (err) {
+    console.error(
+      "[settings/page] load_failed",
+      err instanceof Error ? err.message : String(err)
+    );
   }
 
   return (

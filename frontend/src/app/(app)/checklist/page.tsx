@@ -26,8 +26,11 @@ async function ChecklistContent() {
     ]);
     initialData = checklistData;
     initialReminders = remindersData;
-  } catch {
-    // Fallback to empty lists on transient database error
+  } catch (err) {
+    console.error(
+      "[checklist/page] load_failed",
+      err instanceof Error ? err.message : String(err)
+    );
   }
 
   return (
